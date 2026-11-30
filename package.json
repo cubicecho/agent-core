@@ -43,21 +43,22 @@
   },
   "files": [
     "dist",
-    "llms.txt"
+    "llms.txt",
+    "_agents/docs"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node scripts/llms-txt.mjs",
-    "prepack": "npm run build",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build && agent-docs llms",
     "check": "npm run check:biome && npm run check:types",
     "check:biome": "biome check --write .",
     "check:types": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "llms": "node scripts/llms-txt.mjs",
-    "llms:check": "node scripts/llms-txt.mjs --check",
+    "llms": "agent-docs llms",
+    "docs:check": "agent-docs check",
     "bench": "vitest bench --run",
     "coverage": "vitest run --coverage"
   },
@@ -66,6 +67,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.12",
+    "@cubicecho/agent-docs": "^0.2.0",
     "@semantic-release/changelog": "^7.0.0",
     "@semantic-release/git": "^11.0.1",
     "@types/node": "^26.4.0",
