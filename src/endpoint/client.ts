@@ -730,7 +730,7 @@ export interface LookupOptions {
  * `/api/v0/models` as `loaded_context_length`; either can be smaller than the trained context
  * window, which would let an overflow through the guard. What it answers, zero included, is
  * remembered for `listingMissMs`, a server without either route is latched, and one that could not
- * be reached is not remembered (README, "Sizing a request before sending it"). The listing is not
+ * be reached is not remembered (_agents/docs/sizing-requests.md). The listing is not
  * read here: `contextLimitFor` reads it first.
  */
 export async function servedWindow(
@@ -1073,7 +1073,7 @@ export async function probeEndpoint(
  * `declared` wins outright, because a server can list the context window a model was built with
  * while serving it in a much smaller one. Otherwise the listing goes first, as the one route every
  * server has, and the server's own API (`servedWindow`) is asked only where it did not settle the
- * question (README, "Sizing a request before sending it").
+ * question (_agents/docs/sizing-requests.md).
  */
 export async function contextLimitFor(
   config: Endpoint & { model: string },

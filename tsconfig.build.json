@@ -1,6 +1,6 @@
 {
   // The published build, and the one config that emits. No maps: they would point at
-  // `../src/*.ts`, which is not shipped (`files` is `dist` and `llms.txt`).
+  // `../src/*.ts`, which is not shipped.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,

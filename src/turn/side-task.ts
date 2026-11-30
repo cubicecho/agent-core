@@ -495,7 +495,7 @@ export const listLines = (text: string, max: number, maxChars: number) =>
  * merged key by key, and a setting neither gives is left absent for the entry point's own default
  * (`SIDE_TASK_DEFAULTS.temperature`, not the agent's). Given `agent`, a task on the agent's own model server is sent
  * the agent's `baseUrl`, key and `fetch`, so `capabilitiesFor` answers both with one object, and a
- * task on another model server only its own (README, "Its side tasks").
+ * task on another model server only its own (_agents/docs/side-tasks.md).
  */
 export function taskCall<Options extends SideTaskOptions = SideTaskOptions>(
   task: SideTask,

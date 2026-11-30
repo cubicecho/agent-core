@@ -1,8 +1,8 @@
 # Domain model
 
 What `@cubicecho/agent-core` is made of: its concepts, who may change them, and what always
-holds. This file lives at `.agents/domain-model.md` and describes the code **as it is on this
-branch**. Proposed changes are `M` items in `.agents/coding-standards-todos.md` and in the pull
+holds. This file lives at `_agents/domain-model.md` and describes the code **as it is on this
+branch**. Proposed changes are `M` items in `_agents/coding-standards-todos.md` and in the pull
 request that makes them; they are written in here by the commit that makes them true. The one
 exception is an approved rename: the glossary uses the new word at once and says, after
 `Owner:`, what the code still calls it and which item renames it. Use these terms, and only
@@ -270,8 +270,8 @@ From a JSON file, or a stored row, to the settings an exchange uses.
 ### Reaching a server
 
 - **App:** the application using the package, which brings its own prompts, tools and work and
-  decides what each exchange starts from. Owner: the caller of `runAgentLoop`; the code and README
-  call it the host (`hostTools`).
+  decides what each exchange starts from. Owner: the caller of `runAgentLoop`; the code calls
+  it the host (`hostTools`).
 - **Model server:** one OpenAI-compatible server as configured: where it is, the key that
   reaches it, how long to wait, and optionally a function its requests go through. Owner:
   `Endpoint` in `src/core/config.ts`; the code calls it an endpoint throughout.

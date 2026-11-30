@@ -6,7 +6,7 @@ with version 2 of the agent document, [`agent-spec-v2.md`](agent-spec-v2.md).
 
 **Status: built.** agent-core does what this page says (the ledger's M12–M18). How particular
 services and apps follow this page is in [`prompt-implementations.md`](prompt-implementations.md).
-The words are the glossary's, in [`.agents/domain-model.md`](../.agents/domain-model.md), and how
+The words are the glossary's, in [`_agents/domain-model.md`](../_agents/domain-model.md), and how
 the package works today is drawn in [`HOW-IT-WORKS.md`](../HOW-IT-WORKS.md).
 
 ## Why
