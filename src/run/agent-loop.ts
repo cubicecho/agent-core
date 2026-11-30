@@ -386,7 +386,7 @@ export interface AgentLoopOptions {
    *
    * @remarks
    * Appended is before `toolOrder` sorts, so only `toolOrder: false` keeps a carried tool array a
-   * strict prefix (README, "The loop").
+   * strict prefix (_agents/docs/tool-discovery.md).
    */
   preselectRouting?: typeof PRESELECT_EXCLUSIVE | typeof PRESELECT_APPEND;
   /**
@@ -398,9 +398,9 @@ export interface AgentLoopOptions {
    *
    * @remarks
    * The preselector is `config.tasks.toolSelect`, else `config.toolSelectModel`, else `config.model`
-   * itself, and it is asked about `preselectQuery` or the last user message's text (README, "Its side
-   * tasks"). Nothing is asked in eager mode or when `preselected` is given, an empty one included, and
-   * a preselection that fails picks nothing rather than ending the exchange.
+   * itself, and it is asked about `preselectQuery` or the last user message's text
+   * (_agents/docs/tool-discovery.md). Nothing is asked in eager mode or when `preselected` is given,
+   * an empty one included, and a preselection that fails picks nothing rather than ending the exchange.
    */
   preselect?: boolean | { keywords?: boolean | KeywordPreselectOptions; maxPerLoad?: number };
   /**
@@ -435,8 +435,7 @@ export interface AgentLoopOptions {
    * It runs after `beforeTurn` and before `compact`, so a prune that brings the exchange back under
    * the line spares it the summary's round trip; each move is a `notice` with `pruneNotice`'s counts.
    * The stubs are in the result's `messages`, so an app that keeps its transcript whole calls
-   * `planPrune` and `pruneThrough` in its own `beforeTurn` instead (README, "A prune boundary that
-   * keeps the cache").
+   * `planPrune` and `pruneThrough` in its own `beforeTurn` instead (_agents/docs/context-window.md).
    */
   prune?: boolean | Pick<PrunePlanOptions, 'at' | 'minShare' | 'keepLast' | 'maxChars'>;
   /**
@@ -520,7 +519,7 @@ export interface AgentLoopOptions {
    * For servers that never send a `resource_link`, which is the source to rely on. There is one
    * artifact per location either way, a link taking over from a declaration and a declaration from a
    * detection, and a declaration is believed only where some successful call in the exchange was
-   * given or answered with the location (README, "What the calls made").
+   * given or answered with the location (_agents/docs/artifacts.md).
    */
   artifacts?: ArtifactOptions;
   /**
@@ -866,8 +865,8 @@ interface Standing {
  * Its first event is an `exchange` and its last an `exchange-end`, sent on every way out. What it
  * throws carries the exchange as it stood, for `failedRun`, with each call left without a result
  * answered as stopped or never run, since a call with no result is refused on replay. Loading
- * modes, ending and handing back calls, the token ledger and remote agents are in the README's
- * "The loop" and "Running against a remote agent".
+ * modes, ending and handing back calls, the token ledger and remote agents are in
+ * `_agents/docs/`: agent-loop.md, tool-discovery.md, hand-back.md, context-window.md and remote-agents.md.
  */
 export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
   const record = recorder(options.onEvent, options.exchange);

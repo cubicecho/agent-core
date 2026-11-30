@@ -360,8 +360,7 @@ const keepBoundary = (messages: Message[], keepLast: number): number => {
  * move rather than once per tool call. It never moves backwards or for nothing, moves for free
  * beside a compaction (`compacted`), and otherwise only past `at` of the context window and for at
  * least `minShare` of it, so an exchange just over the line does not lose the cache every turn. What
- * is weighed is what the move would clear, by `estimate` (README, "A prune boundary that keeps the
- * cache").
+ * is weighed is what the move would clear, by `estimate` (_agents/docs/context-window.md).
  */
 export function planPrune(
   messages: Message[],
@@ -620,7 +619,7 @@ const lastUser = (messages: Message[]): number => messages.findLastIndex((messag
  * compacted, an earlier summary is continued, and an app that keeps its compaction beside an
  * append-only transcript passes `from` and `previous` rather than relying on the scan. Given a
  * `target`, the cut is made against what the whole request will be afterwards, and `after` says what
- * that leaves (README, "Keeping a long exchange inside its context window").
+ * that leaves (_agents/docs/context-window.md).
  */
 export function planCompaction(
   messages: Message[],

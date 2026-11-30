@@ -15,7 +15,7 @@ import { deltas, mcpTools, streamingBody, transcript } from './fixtures.ts';
 describe('schema-compat', () => {
   const declared = sanitizeTools(mcpTools());
 
-  // The documented per-request call once `strictSchemas` has latched off. See README's turn.
+  // The documented per-request call once `strictSchemas` has latched off. See _agents/docs/one-request.md.
   bench('relaxTools over 25 MCP schemas', () => {
     relaxTools(declared);
   });

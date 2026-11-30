@@ -238,8 +238,7 @@ function joinPartial(sofar: Turn, piece: PartialTurn | undefined): PartialTurn {
  * any other comes back as it was. The continuation is read as starting in the answer whatever
  * `startInScratchpad` says, since a template that opens a fence for a fresh reply does not open one
  * for a prefill. The answer so far is kept with a notice however the continuation fails, short of a
- * stop; the fields it sends and the `assistantPrefill` latch are in the README's "What the servers
- * say about themselves".
+ * stop; the fields it sends and the `assistantPrefill` latch are in _agents/docs/one-request.md.
  */
 export async function continueTurn(
   client: OpenAI,

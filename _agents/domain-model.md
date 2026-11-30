@@ -270,8 +270,8 @@ From a JSON file, or a stored row, to the settings an exchange uses.
 ### Reaching a server
 
 - **App:** the application using the package, which brings its own prompts, tools and work and
-  decides what each exchange starts from. Owner: the caller of `runAgentLoop`; the code and README
-  call it the host (`hostTools`).
+  decides what each exchange starts from. Owner: the caller of `runAgentLoop`; the code calls
+  it the host (`hostTools`).
 - **Model server:** one OpenAI-compatible server as configured: where it is, the key that
   reaches it, how long to wait, and optionally a function its requests go through. Owner:
   `Endpoint` in `src/core/config.ts`; the code calls it an endpoint throughout.

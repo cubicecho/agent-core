@@ -212,7 +212,7 @@ export interface KeywordPreselectOptions {
  * shared words, so a word every tool uses is worth only what it distinguishes and a wordy
  * description does not outscore the tool actually named. `confident` is deliberately hard to earn —
  * a distinctive word has to match and the unpicked tools have to score well below the picked — since
- * ambiguous is what the model is for (README, "What the servers say about themselves").
+ * ambiguous is what the model is for (_agents/docs/tool-discovery.md).
  */
 export function preselectByKeywords(
   catalog: CatalogServer[],
