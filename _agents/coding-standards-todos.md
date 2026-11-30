@@ -1,11 +1,11 @@
 # Coding standards ledger
 
 Findings from the `coding-standards` skill's refactor workflow. This file lives at
-`.agents/coding-standards-todos.md`. IDs are stable — don't renumber when items are removed.
+`_agents/coding-standards-todos.md`. IDs are stable — don't renumber when items are removed.
 `(unverified)` marks items inferred from docs or naming rather than confirmed in code.
 Nothing here is implemented until approved.
 
-The domain model these items argue from is `.agents/domain-model.md`. It replaced the model that
+The domain model these items argue from is `_agents/domain-model.md`. It replaced the model that
 lived only in the descriptions of PRs #140 and #141. This file replaces `.agents/todos.md`, whose
 record is carried over below: its IDs stand, and new items continue each sequence (M7, R23, T5,
 D6, B7, A3).
@@ -31,7 +31,7 @@ files pass. No benchmark was recorded. The hot path is `streamTurn`, and `runSte
 
 | Prefix | Kind |
 |---|---|
-| `M` | Model change: a change to `.agents/domain-model.md`, made true by the items that implement it |
+| `M` | Model change: a change to `_agents/domain-model.md`, made true by the items that implement it |
 | `R` | Refactor: same behavior, better shape |
 | `F` | Feature: new behavior |
 | `T` | Test work |
@@ -82,7 +82,7 @@ files pass. No benchmark was recorded. The hot path is `streamTurn`, and `runSte
 | D7 | Docs | Fix comments that are no longer true: test paths, counts, keying claims, history that no longer describes the code. | Comments a reader can trust | — | done (`d9794a8`, `c091ce4`) |
 | D8 | Docs | Fix lead sentences that `llms.txt` publishes wrongly, attach the orphaned doc comment, and give `CallIds` its own doc. | The published index says what each export is | — | done (`afbfda0`, `cc33955`) |
 | D9 | Docs | Say in the option docs where behaviour is narrower than "every": one-call-per-message turning parallel off, a remote agent ignoring `callIds`, dedupe keying on normalised arguments. | Options say what they do | — | done (`9007db3`) |
-| D10 | Docs | Add `remote` to AGENTS.md's run row, and point AGENTS.md to the glossary in `.agents/domain-model.md`. | The layout table is complete; the terms have one home | — | done (`663dee0`) |
+| D10 | Docs | Add `remote` to AGENTS.md's run row, and point AGENTS.md to the glossary in `_agents/domain-model.md`. | The layout table is complete; the terms have one home | — | done (`663dee0`) |
 | R34 | Refactor [sweep] | Apply P6/P7: merge four duplicated helpers (clip text to a token budget, `absent`, "listing still fresh", the pruned-result marker). | Sweep; one copy each, and pruning can't silently re-prune after a wording change | — | done (`531d50d`, `eadb553`, `96e3864`, `d57384b`, `41f6640`) |
 | R35 | Refactor [reuse] | Merge three spellings of "a positive finite number". | One check | — | done (`895cd98`) |
 | R36 | Refactor [reuse] | Write the `load_tools` parameter schema once for the on-demand and proxied tools. | One schema to change | — | done (`213a608`) |
@@ -187,7 +187,7 @@ is built in 6.0.0, and the item rows say how each was settled.
 
 ## Model changes
 
-Changes to the domain model, `.agents/domain-model.md`, agreed or declined at Gate 1. The
+Changes to the domain model, `_agents/domain-model.md`, agreed or declined at Gate 1. The
 domain model describes the code as it is, so a change waits here until the commit that makes it
 true writes it into that file. Declined items stay, marked declined, so they aren't proposed
 again.
@@ -364,7 +364,7 @@ The canonical way this codebase does things. New code and refactors follow these
   first sentence stands alone, because `llms.txt` takes it verbatim
 - Code style: the `cubicecho_typescript` skill and the `coding-standards` skill's preferences
   P1–P28
-- Domain terms: `.agents/domain-model.md`
+- Domain terms: `_agents/domain-model.md`
 - `CHANGELOG.md` and the `package.json` version belong to semantic-release
 
 ## Refactoring
@@ -971,7 +971,7 @@ Rebuild `llms.txt` in the same commit.
 ### D10 — AGENTS.md: the `remote` module, and a pointer to the glossary
 
 **File:** `AGENTS.md`. The `run` row lists `agent-loop run-calls artifacts request-body events`,
-without `remote`. Add a line pointing to `.agents/domain-model.md` for the project's terms,
+without `remote`. Add a line pointing to `_agents/domain-model.md` for the project's terms,
 rather than repeating them (modeling.md, "Other docs point to it"). Done in the same commit as the
 domain model, if approved with it.
 
@@ -1442,7 +1442,7 @@ Tests: `role: 'user'` (`tests/endpoint/client-fetch.test.ts:68`), `'assistant'`/
 ### D11 — The README's module table repeats the concepts
 
 **File:** `README.md:21-60`. "What is here" describes each module. The glossary lives in
-`.agents/domain-model.md`, which the site doesn't publish, so the table stays the published
+`_agents/domain-model.md`, which the site doesn't publish, so the table stays the published
 version. Point to the glossary only if the glossary is published (modeling.md, section 7). Needs:
 D10.
 

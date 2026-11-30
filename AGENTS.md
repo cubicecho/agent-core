@@ -29,9 +29,9 @@ that emits.
 
 ## Terms
 
-`.agents/domain-model.md` is the domain model: the four levels (session, run, exchange, turn),
+`_agents/domain-model.md` is the domain model: the four levels (session, run, exchange, turn),
 the actors, lifecycles, invariants and a glossary. Use its words in code, tests, docs and commits.
-The refactor ledger is `.agents/coding-standards-todos.md`.
+The refactor ledger is `_agents/coding-standards-todos.md`.
 
 ## Layout
 

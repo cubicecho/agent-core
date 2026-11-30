@@ -2,7 +2,7 @@
 
 Diagrams of what the package does today: how an app's prompt reaches the model, what one
 exchange does turn by turn, and how one request is sent. The words are the glossary's, in
-[`.agents/domain-model.md`](.agents/domain-model.md); the code each step names is the place to
+[`_agents/domain-model.md`](_agents/domain-model.md); the code each step names is the place to
 read for how.
 
 - [The pieces](#the-pieces)
