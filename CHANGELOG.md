@@ -1,3 +1,10 @@
+# [7.5.0](https://github.com/cubicecho/agent-core/compare/v7.4.0...v7.5.0) (2026-11-30)
+
+
+### Features
+
+* ship agent docs in the package ([e6b9d17](https://github.com/cubicecho/agent-core/commit/e6b9d175cb835e15f31f87a82948988a459c6939))
+
 # [7.4.0](https://github.com/cubicecho/agent-core/compare/v7.3.1...v7.4.0) (2026-11-23)
 
 
