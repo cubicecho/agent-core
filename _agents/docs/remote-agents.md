@@ -70,6 +70,8 @@ export const run = (options: AgentLoopOptions) => runAgentLoop({ ...options, onE
 
 It has the signature of agent-mcp-pool's `ElicitHandler`, so one prompt serves your own servers and the agents behind a router. Its first argument is the agent's model name.
 
+Each field of `content` holds what MCP allows (`ElicitFieldValue`): a string, a number, a boolean or a list of strings. An answer whose content holds anything else, such as a nested object, reaches the server as `cancel`.
+
 - **With no `onElicit`,** every request is answered `decline`, so the server's tool carries on. So is a request with no readable `message`.
 - A handler that throws, or returns no answer, is a `cancel`. Stopping the exchange rejects it even where the handler ignores its `signal`.
 - **Each request costs a turn** of `maxToolIterations`.

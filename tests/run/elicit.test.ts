@@ -93,6 +93,8 @@ describe('elicitor', () => {
       // A JavaScript handler, off its type on purpose.
       (() => ({ action: 'maybe' })) as unknown as OnElicit,
       (() => ({ action: ElicitAction.Accept, content: 'blue' })) as unknown as OnElicit,
+      (() => ({ action: ElicitAction.Accept, content: { nested: { colour: 'blue' } } })) as unknown as OnElicit,
+      (() => ({ action: ElicitAction.Accept, content: { list: [1, 2] } })) as unknown as OnElicit,
       (() => undefined) as unknown as OnElicit,
     ];
     for (const onElicit of answers) {
@@ -175,5 +177,16 @@ describe('OnElicit as a tool port', () => {
     const onElicit: OnElicit = handler;
     const question: McpParams = { mode: 'url', message: 'Sign in', url: 'https://example.com', elicitationId: 'e1' };
     expect(onElicit('server', question, { signal: new AbortController().signal })).toBeInstanceOf(Promise);
+  });
+
+  it('gives an answer MCP takes back as its own result', () => {
+    type McpResult = {
+      action: 'accept' | 'decline' | 'cancel';
+      content?: Record<string, string | number | boolean | string[]>;
+    };
+    // This compiling is the test: an agent-core answer goes back to an MCP server as it is.
+    const answer: ElicitAnswer = { action: ElicitAction.Accept, content: { colour: 'blue', tags: ['a'] } };
+    const result: McpResult = answer;
+    expect(result).toBe(answer);
   });
 });

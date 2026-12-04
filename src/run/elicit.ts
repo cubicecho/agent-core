@@ -38,12 +38,15 @@ export interface ElicitParams {
   url?: string;
 }
 
+/** A value MCP lets a form's field hold: a string, a number, a boolean or a list of strings. */
+export type ElicitFieldValue = string | number | boolean | string[];
+
 /** What the server is told: MCP's `ElicitResult`. */
 export interface ElicitAnswer {
   /** How it was answered. */
   action: ElicitAction;
-  /** What was given, on `accept` and on no other action. */
-  content?: Record<string, unknown>;
+  /** What was given, on `accept` and on no other action: each field's value, as MCP allows it. */
+  content?: Record<string, ElicitFieldValue>;
 }
 
 /**
@@ -94,10 +97,11 @@ function answerFrom(value: unknown): ElicitAnswer {
   if (isAccepted === false) {
     return { action };
   }
-  if (value.content !== undefined && !isRecord(value.content)) {
+  const content = value.content ?? undefined;
+  if (content !== undefined && !isContent(content)) {
     return CANCELLED;
   }
-  return { action, ...(value.content ? { content: value.content } : {}) };
+  return { action, ...(content ? { content } : {}) };
 }
 
 /**
@@ -106,12 +110,21 @@ function answerFrom(value: unknown): ElicitAnswer {
  * @param value - A value of an answer's `content`.
  * @returns True for those four, and false for anything else, `null` and nested objects included.
  */
-function isFieldValue(value: unknown): boolean {
+function isFieldValue(value: unknown): value is ElicitFieldValue {
   if (Array.isArray(value)) {
     return value.every((item) => typeof item === 'string');
   }
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 }
+
+/**
+ * Whether a value is an answer's `content`: an object whose every value is one MCP lets a field hold.
+ *
+ * @param value - What may be content.
+ * @returns True of such an object, and false of anything else.
+ */
+const isContent = (value: unknown): value is Record<string, ElicitFieldValue> =>
+  isRecord(value) && Object.values(value).every(isFieldValue);
 
 /**
  * Parses JSON without throwing.
@@ -146,7 +159,7 @@ export function answerOf(text: string): ElicitAnswer {
   }
   const action = parsed.action as ElicitAction;
   const content = parsed.content ?? undefined;
-  const isReadable = content === undefined || (isRecord(content) && Object.values(content).every(isFieldValue));
+  const isReadable = content === undefined || isContent(content);
   if (isReadable === false) {
     return DECLINED;
   }

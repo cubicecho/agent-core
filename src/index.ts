@@ -204,6 +204,7 @@ export {
   ELICIT_TOOL,
   ElicitAction,
   type ElicitAnswer,
+  type ElicitFieldValue,
   type ElicitParams,
   type OnElicit,
 } from './run/elicit.ts';
