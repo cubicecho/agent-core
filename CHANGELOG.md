@@ -1,3 +1,17 @@
+# [9.0.0](https://github.com/cubicecho/agent-core/compare/v8.0.0...v9.0.0) (2026-12-04)
+
+
+* feat(run)!: let whoever runs a call say what it made, and drop record_artifact ([12dc257](https://github.com/cubicecho/agent-core/commit/12dc2570a02ec26658738ec9ad68eddccebd81ad))
+
+
+### BREAKING CHANGES
+
+* `artifacts.declare`, `RECORD_ARTIFACT`,
+`RECORD_ARTIFACT_TOOL` and `declaredArtifact` are gone. An app that wants
+the model to name artifacts offers its own tool, names it as
+`artifacts.tool`, and answers it with `ToolAnswer.artifacts`. A declaration
+is no longer checked against the locations the exchange's calls touched.
+
 # [8.0.0](https://github.com/cubicecho/agent-core/compare/v7.5.0...v8.0.0) (2026-12-04)
 
 
