@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byCodeUnit, getOrCreate } from '../../src/core/guards.ts';
+import { byCodeUnit, getOrCreate, isRecord } from '../../src/core/guards.ts';
 
 describe('byCodeUnit', () => {
   it('puts a capital before a lowercase letter, as their code units stand', () => {
@@ -28,5 +28,19 @@ describe('getOrCreate', () => {
     // @ts-expect-error A stored undefined would read as a miss, so the type leaves it out.
     getOrCreate(map, 'a', () => undefined);
     expect(map.has('a')).toBe(true);
+  });
+});
+
+describe('isRecord', () => {
+  it('takes a keyed object and nothing that is null or an array', () => {
+    expect([{}, { a: 1 }, null, [], 'a', 1, undefined].map(isRecord)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 });

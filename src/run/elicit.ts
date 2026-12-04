@@ -59,8 +59,13 @@ export type Elicitor = (id: string, args: Record<string, unknown> | undefined) =
 /** What a handler's return is read as where it is no answer, and where the handler threw. */
 const CANCELLED: ElicitAnswer = { action: ElicitAction.Cancel };
 
-/** What the server is told where the app has no handler, or the request cannot be shown. */
-const DECLINED: ElicitAnswer = { action: ElicitAction.Decline };
+/**
+ * The answer a server is sent where nobody can be asked, or the answer could not be read.
+ *
+ * @remarks
+ * Frozen, since every caller shares the one object.
+ */
+export const DECLINED: Readonly<ElicitAnswer> = Object.freeze({ action: ElicitAction.Decline });
 
 /** Every action, for reading one off a handler. */
 const ACTIONS: ReadonlySet<unknown> = new Set(Object.values(ElicitAction));
@@ -96,6 +101,60 @@ function answerFrom(value: unknown): ElicitAnswer {
 }
 
 /**
+ * Whether a value is one MCP lets a form's field hold: a string, a number, a boolean or a list of strings.
+ *
+ * @param value - A value of an answer's `content`.
+ * @returns True for those four, and false for anything else, `null` and nested objects included.
+ */
+function isFieldValue(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.every((item) => typeof item === 'string');
+  }
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+}
+
+/**
+ * Parses JSON without throwing.
+ *
+ * @param text - What may be JSON.
+ * @returns The value, or `undefined` where the text is not JSON.
+ */
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Reads an answer to a request for input from the text that carries it, such as the tool message
+ * an app answered `ELICIT_TOOL` with.
+ *
+ * @param text - The text: an `ElicitAnswer` as JSON, as MCP's `ElicitResult` has it.
+ * @returns The answer, with `content` only on `accept`; `DECLINED` where the text is not JSON, names
+ * no action of `ElicitAction`, or holds `content` that is not an object of MCP's field values.
+ *
+ * @remarks
+ * A `null` `content` is read as none, as MCP's own schema reads it, and any other key is dropped.
+ */
+export function answerOf(text: string): ElicitAnswer {
+  const parsed = jsonOf(text);
+  const isAnswer = isRecord(parsed) && ACTIONS.has(parsed.action);
+  if (isAnswer === false) {
+    return DECLINED;
+  }
+  const action = parsed.action as ElicitAction;
+  const content = parsed.content ?? undefined;
+  const isReadable = content === undefined || (isRecord(content) && Object.values(content).every(isFieldValue));
+  if (isReadable === false) {
+    return DECLINED;
+  }
+  const isAccepted = action === ElicitAction.Accept;
+  return isAccepted && content ? { action, content } : { action };
+}
+
+/**
  * The names of the form's fields an answer filled in, which is all a run event says of it.
  *
  * @param params - The request, for the fields its schema declares.
@@ -103,7 +162,7 @@ function answerFrom(value: unknown): ElicitAnswer {
  * @returns The declared fields it holds a value for. Never a value, and never a key the schema does
  * not declare, since a key the server did not ask for can be anything a handler wrote.
  */
-function answeredFields(params: ElicitParams | undefined, { content }: ElicitAnswer): string[] {
+export function answeredFields(params: ElicitParams | undefined, { content }: ElicitAnswer): string[] {
   const schema = params?.requestedSchema;
   const properties = isRecord(schema) ? schema.properties : undefined;
   if (!content || !isRecord(properties)) {

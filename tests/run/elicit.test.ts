@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ElicitAction, elicitor, type OnElicit } from '../../src/run/elicit.ts';
+import {
+  answeredFields,
+  answerOf,
+  DECLINED,
+  ElicitAction,
+  type ElicitAnswer,
+  elicitor,
+  type OnElicit,
+} from '../../src/run/elicit.ts';
 import { type RunEventInput, RunEventKind } from '../../src/run/events.ts';
 
 /** A form asking for a colour and a password. */
@@ -104,5 +112,68 @@ describe('elicitor', () => {
     const onElicit = vi.fn<OnElicit>();
     await expect(answering(onElicit, form, AbortSignal.abort())).rejects.toBeDefined();
     expect(onElicit).not.toHaveBeenCalled();
+  });
+});
+
+describe('answerOf', () => {
+  it('reads an accepted answer with its content', () => {
+    const answer = { action: ElicitAction.Accept, content: { colour: 'blue', age: 3, ok: true, tags: ['a'] } };
+    expect(answerOf(JSON.stringify(answer))).toEqual(answer);
+  });
+
+  it('keeps content only on accept, and drops any other key', () => {
+    const text = JSON.stringify({ action: ElicitAction.Decline, content: { colour: 'blue' }, _meta: {} });
+    expect(answerOf(text)).toEqual({ action: ElicitAction.Decline });
+  });
+
+  it('reads a null content as none', () => {
+    expect(answerOf(JSON.stringify({ action: ElicitAction.Accept, content: null }))).toEqual({
+      action: ElicitAction.Accept,
+    });
+  });
+
+  it('declines what is no answer', () => {
+    const texts = [
+      'not json',
+      '[]',
+      JSON.stringify({ action: 'maybe' }),
+      JSON.stringify({ action: ElicitAction.Accept, content: 'blue' }),
+      JSON.stringify({ action: ElicitAction.Accept, content: { nested: { colour: 'blue' } } }),
+      JSON.stringify({ action: ElicitAction.Accept, content: { list: [1, 2] } }),
+    ];
+    for (const text of texts) {
+      expect(answerOf(text)).toBe(DECLINED);
+    }
+  });
+});
+
+describe('answeredFields', () => {
+  it('names the declared fields an answer filled in, and no other key', () => {
+    const answer: ElicitAnswer = { action: ElicitAction.Accept, content: { colour: 'blue', extra: 1 } };
+    expect(answeredFields(form, answer)).toEqual(['colour']);
+  });
+
+  it('names none for an answer without content, or a request without a schema', () => {
+    expect(answeredFields(form, DECLINED)).toEqual([]);
+    expect(answeredFields({ message: 'Open?', mode: 'url', url: 'https://example.com' }, DECLINED)).toEqual([]);
+    expect(answeredFields(undefined, { action: ElicitAction.Accept, content: { colour: 'blue' } })).toEqual([]);
+  });
+});
+
+describe('OnElicit as a tool port', () => {
+  it('takes MCP-shaped questions and a handler typed against MCP', () => {
+    // MCP's `ElicitRequest['params']` and `ElicitResult` as the SDK declares them. This compiling is the test.
+    type McpParams =
+      | { mode?: 'form'; message: string; requestedSchema: { type: 'object'; properties: Record<string, object> } }
+      | { mode: 'url'; message: string; url: string; elicitationId: string };
+    type McpResult = {
+      action: 'accept' | 'decline' | 'cancel';
+      content?: Record<string, string | number | boolean | string[]>;
+      _meta?: Record<string, unknown>;
+    };
+    const handler = async (_server: string, _params: McpParams): Promise<McpResult> => ({ action: 'decline' });
+    const onElicit: OnElicit = handler;
+    const question: McpParams = { mode: 'url', message: 'Sign in', url: 'https://example.com', elicitationId: 'e1' };
+    expect(onElicit('server', question, { signal: new AbortController().signal })).toBeInstanceOf(Promise);
   });
 });

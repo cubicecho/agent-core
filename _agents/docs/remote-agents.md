@@ -1,11 +1,12 @@
 # Remote agents
 
-How to run against a model that runs a whole agent loop of its own behind the chat completions API and hands your tools back: the flag, what it changes, answering its requests for input, and serving one yourself.
+How to run against a model that runs a whole agent loop of its own behind the chat completions API and hands your tools back: the flag, what it changes, answering its requests for input, passing them on, and serving one yourself.
 
 - [Run against one](#run-against-one)
 - [What the flag changes](#what-the-flag-changes)
 - [Add to its prompt](#add-to-its-prompt)
 - [Answer a request for input](#answer-a-request-for-input)
+- [Pass a question on](#pass-a-question-on)
 - [Serve one](#serve-one)
 
 ## Run against one
@@ -75,6 +76,25 @@ It has the signature of agent-mcp-pool's `ElicitHandler`, so one prompt serves y
 - **The name is reserved.** A tool of that name is dropped with a notice, a model that is not a remote agent is told it cannot call it, and `handBack` is never asked about it.
 
 What a person typed stays out of the run's events. The call is an `elicit` event with the question as `text`, then an `elicit-answer` with the action as `text` and the names of the fields filled in as `fields`: never a value, and never a `url`. It reaches no `onToolCall` or `onToolResult` and is not in `toolCalls`. **The answer is in the transcript**, because the server resumes from it, so an app storing `messages` stores it.
+
+## Pass a question on
+
+A router or a worker that carries a question between servers, rather than asking a person, uses the same types: a tool port takes an `OnElicit`, which a handler typed against MCP's SDK is assignable to, and hears a server through `ToolProgress`, a line of progress (`message`) or a step of the agent run the call is (`event`).
+
+| Export | Does |
+| --- | --- |
+| `answerOf(text)` | reads an `ElicitAnswer` from the JSON an app answered with: `content` only on `accept`, and `DECLINED` for anything MCP's `ElicitResult` would refuse |
+| `DECLINED` | the answer where nobody can be asked |
+| `answeredFields(params, answer)` | the declared fields an answer filled in, which is all an event should say of it |
+
+An MCP call's `_meta` carries what the two sides of a router tell each other, under keys both import from here:
+
+| Key | Holds | Reader |
+| --- | --- | --- |
+| `AGENT_DEPTH_META_KEY` | how many agents deep the run a call would start is | `depthOf(meta)`: the depth, or `APP_RUN_DEPTH` (`0`) for anything else |
+| `RUN_EVENT_META_KEY` | a `RunEvent`, on a progress notification | |
+| `CLIENT_CAPABILITIES_META_KEY` | the caller's capabilities, MCP's `io.modelcontextprotocol/clientCapabilities` | `elicitModesOf(meta)`: the `ElicitMode`s it can answer in, `form` for an `elicitation` of `{}` |
+| `CAN_ELICIT_META_KEY` | deprecated: `true` for form mode, read only where no capabilities are named | `elicitModesOf(meta)` |
 
 ## Serve one
 
