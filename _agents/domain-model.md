@@ -531,8 +531,15 @@ From a JSON file, or a stored row, to the settings an exchange uses.
 - **Request for input (elicitation):** an MCP server behind a remote agent asking the app's person
   something mid-call. It arrives as a reserved handed-back call, which the loop answers and resumes
   from. Its events say the question, the action and which fields were filled in, never what was
-  typed; the answer itself is only in the transcript. Owner: `ELICIT_TOOL`, `OnElicit`,
-  `AgentLoopOptions.onElicit`, `RunEventKind.Elicit`, `RunEventKind.ElicitAnswer` (`src/run/elicit.ts`).
+  typed; the answer itself is only in the transcript. A router passing a question on reads the
+  answer, and declines one it cannot put, with the same helpers. Owner: `ELICIT_TOOL`, `OnElicit`,
+  `AgentLoopOptions.onElicit`, `RunEventKind.Elicit`, `RunEventKind.ElicitAnswer`, `answerOf`,
+  `DECLINED`, `answeredFields` (`src/run/elicit.ts`).
+- **Call metadata (`_meta`):** what an MCP call says beside its arguments between an agent router,
+  its callers and its servers: how many agents deep the run it would start is, a run's events on
+  its progress, and in which modes (`ElicitMode`) the caller can answer questions. Owner:
+  `AGENT_DEPTH_META_KEY`, `RUN_EVENT_META_KEY`, `CLIENT_CAPABILITIES_META_KEY`,
+  `CAN_ELICIT_META_KEY`, `depthOf`, `elicitModesOf` (`src/wire/meta.ts`).
 - **Nested event:** an event of a run inside a tool call, republished on the calling run under that
   call; its `via` lists each inner run and call, outermost first. Shown, never acted on: it ends no
   watcher, moves no retention, and is left out of the outer run's metrics. Owner: `RunEvent.via`,

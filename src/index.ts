@@ -86,6 +86,7 @@ export {
   type ToolCallSettings,
   type ToolDiscoverySettings,
 } from './core/defaults.ts';
+export { isRecord } from './core/guards.ts';
 export { calibrate, charsPerTokenFor, resetCalibration } from './endpoint/calibration.ts';
 export {
   type Capabilities,
@@ -194,11 +195,16 @@ export {
   type ToolCallReport,
   type ToolCallRequest,
   type ToolCallResult,
+  type ToolProgress,
 } from './run/dispatch.ts';
 export {
+  answeredFields,
+  answerOf,
+  DECLINED,
   ELICIT_TOOL,
   ElicitAction,
   type ElicitAnswer,
+  type ElicitFieldValue,
   type ElicitParams,
   type OnElicit,
 } from './run/elicit.ts';
@@ -414,6 +420,16 @@ export {
   mintCallId,
 } from './wire/call-ids.ts';
 export { errorMessage } from './wire/errors.ts';
+export {
+  AGENT_DEPTH_META_KEY,
+  APP_RUN_DEPTH,
+  CAN_ELICIT_META_KEY,
+  CLIENT_CAPABILITIES_META_KEY,
+  depthOf,
+  ElicitMode,
+  elicitModesOf,
+  RUN_EVENT_META_KEY,
+} from './wire/meta.ts';
 export {
   backoffMs,
   ContextOverflow,

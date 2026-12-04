@@ -1,3 +1,5 @@
+import type { RunEvent } from './events.ts';
+
 /**
  * What the loop and a dispatcher say to each other: the call it is handed, the answer it gives,
  * what the exchange makes of that answer, and what a call produced.
@@ -173,6 +175,20 @@ export interface ServerLogEntry {
   /** Whatever the server sent: a string usually, any JSON value by the spec. */
   data: unknown;
 }
+
+/**
+ * One thing a server said while a tool call ran, as a host's tools area hands it on.
+ *
+ * @remarks
+ * Either a line of progress, which any MCP server may send, or a step of the agent run the call is,
+ * which an agent router's `/mcp` sends under `RUN_EVENT_META_KEY`. The other member is never set,
+ * so a check of one narrows to its shape.
+ */
+export type ToolProgress =
+  /** A line of progress, from any server. */
+  | { message: string; event?: undefined }
+  /** A step of the agent run the call is, from an agent router. */
+  | { event: RunEvent; message?: undefined };
 
 /**
  * What a dispatcher may tell the loop about the call it is making, besides its answer.
