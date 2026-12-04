@@ -84,7 +84,7 @@ import { textOf } from '../wire/text.ts';
 import { contextTokens, toolsChars } from '../wire/tokens.ts';
 import { recoverToolCalls, type ToolCall } from '../wire/tool-calls.ts';
 import { FinishReason, PARALLEL_TOOL_CALLS, Role } from '../wire/wire.ts';
-import { type ArtifactOptions, RECORD_ARTIFACT_TOOL, RunArtifacts } from './artifacts.ts';
+import { ArtifactLedger, type ArtifactOptions, artifactToolPrompt, remoteArtifact } from './artifacts.ts';
 import type { EndedBy, RunArtifact, ToolCallOutcome, ToolCallRequest, ToolCallResult } from './dispatch.ts';
 import { ELICIT_TOOL, elicitor, type OnElicit } from './elicit.ts';
 import {
@@ -511,15 +511,14 @@ export interface AgentLoopOptions {
    */
   handBack?: boolean | ((call: ToolCallRequest) => boolean);
   /**
-   * Collects artifacts from the two sources that take a guess, beside the `links` every exchange
-   * keeps: `declare` has the model name them through `record_artifact`, and `detect` reads each
-   * successful call for the shape of a write. Both off by default.
+   * How artifacts are collected beside the `links` and `artifacts` every answer may carry: `detect`
+   * reads each successful call for the shape of a write, off by default, and `tool` names the app's
+   * own tool where the model records what no call said it made.
    *
    * @remarks
-   * For servers that never send a `resource_link`, which is the source to rely on. There is one
-   * artifact per location either way, a link taking over from a declaration and a declaration from a
-   * detection, and a declaration is believed only where some successful call in the exchange was
-   * given or answered with the location (_agents/docs/artifacts.md).
+   * There is one artifact per location, a link taking over from a declared draft and a declared draft
+   * from a detection (_agents/docs/artifacts.md). The loop never answers or calls a tool of its own
+   * for artifacts.
    */
   artifacts?: ArtifactOptions;
   /**
@@ -887,9 +886,8 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   let result: AgentLoopResult | undefined;
   try {
     record.onEvent({ kind: RunEventKind.Exchange, name: options.exchange ?? '' });
-    const apart = hostToolsApart(
-      withRecordTool(asRemoteAgent(withoutReserved({ ...options, onEvent: record.onEvent }))),
-    );
+    checkArtifactTool(options);
+    const apart = hostToolsApart(asRemoteAgent(withoutReserved({ ...options, onEvent: record.onEvent })));
     pin = await pinSession(apart.config, apart.session, {
       signal: apart.signal,
       // A remote agent's server picks the slots of the models it runs itself.
@@ -1280,21 +1278,20 @@ function withoutReserved(options: AgentLoopOptions): AgentLoopOptions {
 }
 
 /**
- * The exchange's options with `record_artifact` among the app's tools, where the exchange declares.
+ * Refuses an `artifacts.tool` that names none of the app's tools, before anything is sent.
  *
- * @param options - What `runAgentLoop` was given. Not written to.
- * @returns `options` itself where `artifacts.declare` is off, and otherwise a copy whose `hostTools`
- * open with the loop's definition, which an app tool of the same name does not displace.
- *
- * @remarks
- * An app tool in all but who answers it, so it is declared in every mode, kept off the catalogue,
- * recoverable from text, and refused through `call_tool` exactly as the app's own are.
+ * @param options - What `runAgentLoop` was given.
+ * @throws {Error} Where the name is neither in `tools` nor in `hostTools`.
  */
-function withRecordTool(options: AgentLoopOptions): AgentLoopOptions {
-  if (options.artifacts?.declare !== true) {
-    return options;
+function checkArtifactTool(options: AgentLoopOptions): void {
+  const name = options.artifacts?.tool;
+  if (name === undefined) {
+    return;
   }
-  return { ...options, hostTools: loadedTools([RECORD_ARTIFACT_TOOL], options.hostTools ?? []) };
+  const known = [...(options.tools ?? []), ...(options.hostTools ?? [])].map(toolName);
+  if (known.includes(name) === false) {
+    throw new Error(`artifacts.tool names ${name}, which is none of the app's tools.`);
+  }
 }
 
 /**
@@ -1496,8 +1493,17 @@ async function runTurns(
   } = options;
   const dedupable = typeof dedupeToolCalls === 'function' ? dedupeToolCalls : () => dedupeToolCalls;
   const started = Date.now();
+  const artifacts = new ArtifactLedger();
+  // The turn a remote agent's forwarded artifact is put down to, moved on as each turn starts.
+  let turnNow = 0;
   const remote =
-    config.remoteAgent === true ? remoteRun(config.extraBody, told, { field: config.progressField }) : undefined;
+    config.remoteAgent === true
+      ? remoteRun(config.extraBody, told, {
+          field: config.progressField,
+          ...(collecting.tool === undefined ? {} : { artifactTool: collecting.tool }),
+          onArtifact: (event) => remoteArtifact(artifacts, event, turnNow),
+        })
+      : undefined;
   const onEvent = remote?.emit ?? told;
   const client = getClient(config);
   const supports = capabilitiesFor(config);
@@ -1539,6 +1545,8 @@ async function runTurns(
     serverInstructions === false
       ? ''
       : serverInstructionsPrompt(catalog, { ...(serverInstructions === true ? {} : serverInstructions), layout });
+  // A remote agent's server says it in its own words, from `artifactTool` in the progress field.
+  const artifactNote = collecting.tool === undefined || remote !== undefined ? '' : artifactToolPrompt(collecting.tool);
   const summarise = ownSummariser(options, notice);
   const used = new Set<string>();
   const definitions = definitionsByName(tools);
@@ -1563,7 +1571,6 @@ async function runTurns(
   let usage = noUsage();
   let cacheReported = false;
   const toolCalls: ToolCallOutcome[] = [];
-  const artifacts = new RunArtifacts();
   const { detect = false } = collecting;
   const detects = typeof detect === 'function' ? detect : detect ? () => true : undefined;
   // A box per request, emptied once its reply is in `messages`: a failure while the tools run had
@@ -1643,7 +1650,6 @@ async function runTurns(
     used,
     toolCalls,
     artifacts,
-    declares: collecting.declare === true,
     detects,
     dedupable,
     handsBack: handsBackFor(handBack, hostNames),
@@ -1667,6 +1673,7 @@ async function runTurns(
   let askedAgain = false;
 
   for (let turn = 0; turn < config.maxToolIterations; turn++) {
+    turnNow = turn;
     // A stop aborts the request in flight, but a tool call already handed off runs to its own
     // end — so the signal is read between turns as well.
     signal?.throwIfAborted();
@@ -1735,7 +1742,7 @@ async function runTurns(
     // and `preselectRouting: "append"` is the way out of it.
     const catalogue = proxied ? proxyCatalogPrompt(catalog, { layout }) : catalogPrompt(catalog, undefined, { layout });
     const catalogued = onDemand && !routed;
-    const sections = [instructions, catalogued ? catalogue : ''].filter((text) => text !== '');
+    const sections = [instructions, artifactNote, catalogued ? catalogue : ''].filter((text) => text !== '');
     const conversation = withContext(messages, questionAt(), gathered.context, preface);
     let prompt: string;
     if (prompting.stacked) {

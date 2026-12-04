@@ -174,13 +174,15 @@ export {
 } from './run/agent-loop.ts';
 export {
   type ArtifactDraft,
+  type ArtifactFrom,
+  ArtifactLedger,
   type ArtifactOptions,
+  artifactEvent,
   artifactSource,
-  declaredArtifact,
+  artifactToolPrompt,
+  bareLocation,
   detectArtifact,
   mediaTypeFor,
-  RECORD_ARTIFACT,
-  RECORD_ARTIFACT_TOOL,
 } from './run/artifacts.ts';
 export {
   ArtifactAction,

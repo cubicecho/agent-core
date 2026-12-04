@@ -116,7 +116,7 @@ From the model asking for a tool to its result in the conversation:
   → Read (arguments parsed; unreadable ones become `{}` and an error result)
 - → Handed back (no result while the exchange waits for the app; answered "not needed" if another
   call ended the exchange)
-- → Answered by the package (loading tools, recording an artifact, refusing a bad call), or from an
+- → Answered by the package (loading tools, refusing a bad call), or from an
   identical call earlier in the turn, or sent to the tool runner
 - Sent → Answered, or Failed (the error, worded so the model knows), or Stopped (the app cancelled)
 - The exchange stops part-way: a running call is answered "stopped", one not yet started "not run"
@@ -223,7 +223,7 @@ From a JSON file, or a stored row, to the settings an exchange uses.
 | A model that is not an agent never sees `agent_core` | `withoutAgentCore` in `runTurns` |
 | A string `systemPrompt` with no `agent_core` is sent as it always was | `runTurns` (no stacking without parts or `agent_core`) |
 | `app_system` is written after the loop's sections, so the part that changes most costs the cache least | `writeSystemPrompt` |
-| A declaration is believed only where a call in the exchange touched the location; one artifact per location | `answerRecord`, `RunArtifacts` |
+| One artifact per location: a link over a declared draft over a detection; the loop never asks the model what it made | `ArtifactLedger` |
 | The ledger indexes into the current transcript | `rebaseLedger`, each turn |
 | A prune boundary only moves forward | `planPrune` |
 | A failure carries the exchange as it stood | `standing.read`, `runAgentLoop` |
@@ -547,8 +547,11 @@ From a JSON file, or a stored row, to the settings an exchange uses.
 - **Metrics:** a run's totals, timings, cache findings and outcome, read off its events. Owner:
   `RunMetrics`, `runMetrics`; an exchange's own are on `AgentLoopResult.metrics`.
 - **Artifact:** something an exchange's calls produced, one per location: linked by a tool's
-  answer, declared by the model, or detected from a write. Owner: `RunArtifact`
-  (`src/run/dispatch.ts`), `RunArtifacts` (`src/run/artifacts.ts`), `record_artifact`.
+  answer, declared by the app's answer, or detected from a write. A remote agent's server's own
+  count too. Owner: `RunArtifact` (`src/run/dispatch.ts`), `ArtifactLedger`, `ToolAnswer.artifacts`
+  (`src/run/artifacts.ts`).
+- **Artifact tool:** the app's own tool where the model names what no call reported; the loop tells
+  the model of it and never calls it. Owner: `ArtifactOptions.tool`, `artifactToolPrompt`.
 - **Server log:** a log line a tool's server sent during a call. Owner: `ServerLogEntry`,
   `ToolCallReport`.
 

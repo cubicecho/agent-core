@@ -1,13 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type ArtifactDraft,
+  ArtifactLedger,
+  artifactEvent,
   artifactSource,
-  declaredArtifact,
+  artifactToolPrompt,
+  bareLocation,
   detectArtifact,
   mediaTypeFor,
-  RunArtifacts,
+  remoteArtifact,
 } from '../../src/run/artifacts.ts';
 
 const at = (callId: string, tool = 'fs__write_file', turn = 0) => ({ callId, tool, turn });
+
+/**
+ * What an app's answer says of a location.
+ *
+ * @param location - The location.
+ * @param [said] - Its title, description or media type.
+ * @returns The declared draft.
+ */
+const declared = (location: string, said: Partial<ArtifactDraft> = {}): ArtifactDraft => ({
+  location,
+  source: 'declared',
+  action: 'created',
+  ...said,
+});
 
 describe('detectArtifact', () => {
   it('reads a write verb and a path as a created file, sized by its content', () => {
@@ -38,21 +56,17 @@ describe('detectArtifact', () => {
   });
 });
 
-describe('declaredArtifact', () => {
-  it('keeps what the model said, trimmed, and guesses the media type where it said none', () => {
-    expect(declaredArtifact({ location: ' s3://b/k.png ', title: 'Chart' })).toEqual({
-      location: 's3://b/k.png',
-      source: 'declared',
-      action: 'created',
-      title: 'Chart',
-      mediaType: 'image/png',
-    });
-    expect(declaredArtifact({ location: 'x', mediaType: 'text/plain' })?.mediaType).toBe('text/plain');
+describe('bareLocation', () => {
+  it('compares a location without its scheme or its outer slashes', () => {
+    expect(bareLocation(' file:///work/a.md/ ')).toBe('work/a.md');
+    expect(bareLocation('/work/a.md')).toBe('work/a.md');
+    expect(bareLocation('s3://b/k.png')).toBe('b/k.png');
   });
+});
 
-  it('is nothing without a location', () => {
-    expect(declaredArtifact({ title: 'Nowhere' })).toBeNull();
-    expect(declaredArtifact({ location: 3 })).toBeNull();
+describe('artifactToolPrompt', () => {
+  it('names the tool', () => {
+    expect(artifactToolPrompt('board__record_artifact')).toContain('board__record_artifact');
   });
 });
 
@@ -65,14 +79,14 @@ describe('mediaTypeFor', () => {
   });
 });
 
-describe('RunArtifacts', () => {
-  it('keeps one per location, the declaration’s words and the last write’s action and size', () => {
-    const log = new RunArtifacts();
+describe('ArtifactLedger', () => {
+  it('keeps one per location, the declared words and the last write’s action and size', () => {
+    const log = new ArtifactLedger();
     const write = detectArtifact('fs__write_file', { path: 'p.md', content: 'one' });
-    const declared = declaredArtifact({ location: 'p.md', title: 'Plan', description: 'The plan.' });
+    const said = declared('p.md', { title: 'Plan', description: 'The plan.' });
     const edit = detectArtifact('fs__edit_file', { path: 'p.md', content: 'three' });
     expect(write && log.add(write, at('c0'))).toBeDefined();
-    expect(declared && log.add(declared, at('c1', 'record_artifact'))).toBeUndefined();
+    expect(log.add(said, at('c1', 'record_artifact'))).toBeUndefined();
     expect(edit && log.add(edit, at('c2', 'fs__edit_file'))).toBeUndefined();
     expect(log.list()).toEqual([
       {
@@ -89,11 +103,8 @@ describe('RunArtifacts', () => {
   });
 
   it('lets a link take over a guess, keeping only what the link left unsaid', () => {
-    const log = new RunArtifacts();
-    const declared = declaredArtifact({ location: 'doc://a', title: 'Mine', description: 'Said.' });
-    if (declared) {
-      log.add(declared, at('c0'));
-    }
+    const log = new ArtifactLedger();
+    log.add(declared('doc://a', { title: 'Mine', description: 'Said.' }), at('c0'));
     expect(log.link([{ uri: 'doc://a', name: 'a', title: 'Server' }], at('c1'))).toEqual([]);
     const [artifact] = log.list();
     expect(artifactSource(artifact)).toBe('linked');
@@ -101,13 +112,10 @@ describe('RunArtifacts', () => {
     expect(artifact.count).toBe(2);
   });
 
-  it('lets a declaration fill only what a link left out, and stay a link', () => {
-    const log = new RunArtifacts();
+  it('lets a declared draft fill only what a link left out, and stay a link', () => {
+    const log = new ArtifactLedger();
     log.link([{ uri: 'doc://a', name: 'a', title: 'Server' }], at('c0'));
-    const declared = declaredArtifact({ location: 'doc://a', title: 'Mine', description: 'Said.' });
-    if (declared) {
-      log.add(declared, at('c0'));
-    }
+    log.add(declared('doc://a', { title: 'Mine', description: 'Said.' }), at('c0'));
     const [artifact] = log.list();
     expect(artifact.source).toBeUndefined();
     expect(artifact.link).toMatchObject({ title: 'Server', description: 'Said.' });
@@ -115,7 +123,7 @@ describe('RunArtifacts', () => {
   });
 
   it('counts a call that both links and writes one location once', () => {
-    const log = new RunArtifacts();
+    const log = new ArtifactLedger();
     log.link([{ uri: 'a.md', name: 'a.md' }], at('c0'));
     const write = detectArtifact('fs__write_file', { path: 'a.md' });
     if (write) {
@@ -125,40 +133,69 @@ describe('RunArtifacts', () => {
     expect(log.list().map(({ count, action }) => ({ count, action }))).toEqual([{ count: 2, action: 'created' }]);
   });
 
-  it('lands a declaration on the location it names bare, rather than beside it', () => {
-    const log = new RunArtifacts();
+  it('lands a declared draft on the location it names bare, rather than beside it', () => {
+    const log = new ArtifactLedger();
     const write = detectArtifact('fs__write_file', { path: 'work/plan.md' });
-    const declared = declaredArtifact({ location: 'file:///work/plan.md', title: 'Plan' });
-    if (write && declared) {
+    if (write) {
       log.add(write, at('c0'));
-      log.add(declared, at('c0'));
     }
+    log.add(declared('file:///work/plan.md', { title: 'Plan' }), at('c0'));
     expect(log.list().map(({ link, source }) => ({ uri: link.uri, title: link.title, source }))).toEqual([
       { uri: 'work/plan.md', title: 'Plan', source: 'declared' },
     ]);
   });
 
-  it('believes a location only where a call in the run was given or answered with it', () => {
-    const log = new RunArtifacts();
-    expect(log.seen('/work/plan.md')).toBeUndefined();
-    log.witness({ path: 'work/plan.md', content: '# Plan' }, 'Wrote 6 bytes.', [], at('c0'));
-    expect(log.seen('/work/plan.md')).toEqual(at('c0'));
-    expect(log.seen('file:///work/plan.md')).toEqual(at('c0'));
-    expect(log.seen('fs:///quinton_lucas_summary.md')).toBeUndefined();
-    log.witness({ bucket: 'b' }, '{"url":"https://cdn.example.com/x/report.pdf"}', [], at('c1', 'upload'));
-    expect(log.seen('https://cdn.example.com/x/report.pdf')).toEqual(at('c1', 'upload'));
-    log.witness({}, 'ok', [{ uri: 'doc://linked', name: 'l' }], at('c2', 'save'));
-    expect(log.seen('doc://linked')).toEqual(at('c2', 'save'));
-    expect(log.seen('  ')).toBeUndefined();
-    log.witness({ files: [{ path: 'notes/a.md' }, 'notes/b.md'] }, 'ok', [], at('c3', 'write_many'));
-    expect(log.seen('notes/a.md')).toEqual(at('c3', 'write_many'));
-    expect(log.seen('notes/b.md')).toEqual(at('c3', 'write_many'));
+  it('announces a guess with its source and action, and a link with neither', () => {
+    const log = new ArtifactLedger();
+    const write = detectArtifact('fs__write_file', { path: 'a.md' });
+    const added = write ? log.add(write, at('c0')) : undefined;
+    expect(added && artifactEvent(added)).toEqual({
+      kind: 'artifact',
+      id: 'c0',
+      name: 'fs__write_file',
+      text: 'a.md',
+      link: { uri: 'a.md', name: 'a.md', mimeType: 'text/markdown' },
+      source: 'detected',
+      action: 'created',
+    });
+    const [linked] = log.link([{ uri: 'doc://b', name: 'b', title: 'B' }], at('c1', 'save'));
+    expect(artifactEvent(linked)).toEqual({
+      kind: 'artifact',
+      id: 'c1',
+      name: 'save',
+      text: 'B',
+      link: { uri: 'doc://b', name: 'b', title: 'B' },
+    });
   });
+});
 
-  it('puts a declaration down to the latest call that touched its location', () => {
-    const log = new RunArtifacts();
-    log.witness({ path: 'a.md' }, 'read', [], at('c0', 'read_file'));
-    log.witness({ path: 'a.md', content: 'x' }, 'wrote', [], at('c1', 'write_file'));
-    expect(log.seen('a.md')).toEqual(at('c1', 'write_file'));
+describe('remoteArtifact', () => {
+  it('keeps a server’s link a link and its guess the guess it was', () => {
+    const log = new ArtifactLedger();
+    remoteArtifact(log, { id: 'r0', name: 'save', link: { uri: 'doc://a', name: 'a' } }, 1);
+    remoteArtifact(
+      log,
+      {
+        id: 'r1',
+        name: 'Write',
+        link: { uri: '/w/b.md', name: 'b.md', title: 'B' },
+        source: 'detected',
+        action: 'updated',
+      },
+      2,
+    );
+    remoteArtifact(log, { id: 'r2', name: 'nothing' }, 2);
+    expect(log.list()).toEqual([
+      { link: { uri: 'doc://a', name: 'a' }, callId: 'r0', tool: 'save', turn: 1, count: 1 },
+      {
+        link: { uri: '/w/b.md', name: 'b.md', title: 'B' },
+        callId: 'r1',
+        tool: 'Write',
+        turn: 2,
+        count: 1,
+        source: 'detected',
+        action: 'updated',
+      },
+    ]);
   });
 });

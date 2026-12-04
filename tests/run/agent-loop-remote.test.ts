@@ -171,6 +171,62 @@ const turnKinds: string[] = [
 beforeEach(() => resetAll());
 
 describe('a run on a remote agent', () => {
+  it("counts the server's own artifacts in the result, keeping what each was, and forwards them once", async () => {
+    const made: Stretch = {
+      ...answering,
+      events: [
+        {
+          kind: RunEventKind.Artifact,
+          id: 'loop_b',
+          name: 'save',
+          text: 'doc://a',
+          link: { uri: 'doc://a', name: 'a' },
+        },
+        {
+          kind: RunEventKind.Artifact,
+          id: 'loop_c',
+          name: 'Write',
+          text: '/w/b.md',
+          link: { uri: '/w/b.md', name: 'b.md' },
+          source: 'detected',
+          action: 'created',
+        },
+        {
+          kind: RunEventKind.Artifact,
+          id: 'loop_d',
+          name: 'save',
+          text: 'nested',
+          link: { uri: 'doc://nested', name: 'nested' },
+          via: [{ runId: 'child', callId: 'loop_e' }],
+        },
+        ...answering.events,
+      ],
+    };
+    const { fetch } = remoteAgent([made]);
+    const { result, events } = await ask(remoteConfig(fetch));
+    expect(result.artifacts).toEqual([
+      { link: { uri: 'doc://a', name: 'a' }, callId: 'loop_b', tool: 'save', turn: 0, count: 1 },
+      {
+        link: { uri: '/w/b.md', name: 'b.md' },
+        callId: 'loop_c',
+        tool: 'Write',
+        turn: 0,
+        count: 1,
+        source: 'detected',
+        action: 'created',
+      },
+    ]);
+    expect(events.filter((event) => event.kind === RunEventKind.Artifact)).toHaveLength(3);
+    expect(result.metrics.artifacts).toBe(2);
+  });
+
+  it('sends the app’s artifact tool in the progress field, and leaves the prompt line to the server', async () => {
+    const { fetch, received } = remoteAgent([answering]);
+    await ask(remoteConfig(fetch), { artifacts: { tool: 'ask_user' } });
+    expect(received[0].body[PROGRESS_FIELD]).toEqual({ progress: true, artifactTool: 'ask_user' });
+    expect(JSON.stringify(received[0].body.messages)).not.toContain('Record with ask_user');
+  });
+
   it("forwards the server's events as it numbered them, and says none of its turns a second time", async () => {
     const { fetch } = remoteAgent([asking, answering]);
     const { result, events } = await ask(remoteConfig(fetch));
