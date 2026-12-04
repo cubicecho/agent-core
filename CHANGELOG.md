@@ -1,3 +1,20 @@
+# [8.0.0](https://github.com/cubicecho/agent-core/compare/v7.5.0...v8.0.0) (2026-12-04)
+
+
+* feat!: hold an answer's content to the values MCP allows ([012d25d](https://github.com/cubicecho/agent-core/commit/012d25d3b3a0f8953ab40ac8722e4b2ba2da9310)), closes [#257](https://github.com/cubicecho/agent-core/issues/257)
+
+
+### Features
+
+* export what the routers copy for passing questions on ([f84b6e9](https://github.com/cubicecho/agent-core/commit/f84b6e94ef4da9f42e261df339dd98d790d0b051)), closes [#256](https://github.com/cubicecho/agent-core/issues/256) [#257](https://github.com/cubicecho/agent-core/issues/257) [#258](https://github.com/cubicecho/agent-core/issues/258) [#259](https://github.com/cubicecho/agent-core/issues/259)
+
+
+### BREAKING CHANGES
+
+* ElicitAnswer.content is Record<string, ElicitFieldValue>.
+An onElicit that returns other values, such as nested objects, no longer
+type-checks, and at run time its answer reaches the server as cancel.
+
 # [7.5.0](https://github.com/cubicecho/agent-core/compare/v7.4.0...v7.5.0) (2026-11-30)
 
 
