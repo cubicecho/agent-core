@@ -1,3 +1,4 @@
+import type { ArtifactDraft } from './artifacts.ts';
 import type { RunEvent } from './events.ts';
 
 /**
@@ -133,6 +134,16 @@ export interface ToolAnswer {
   /** What the call produced, in the order the tool gave them. Never sent to the model. */
   links?: ResourceLink[];
   /**
+   * What the app says this call made or described, beside or instead of links: a write its own tool
+   * did, a note, a model's word through the app's artifact tool. Merged into the exchange's
+   * artifacts under this call. Never sent to the model.
+   *
+   * @remarks
+   * A `declared` draft over a link fills in only what the link left out; a `detected` one counts
+   * as a write.
+   */
+  artifacts?: ArtifactDraft[];
+  /**
    * Ends the exchange once this turn's calls are answered: no further request is sent, and the
    * loop resolves with `ended` rather than throwing. An object says why, for the app and the
    * exchange's `exchange-end`.
@@ -211,11 +222,10 @@ export interface ToolCallReport {
  * How the loop came to know of an artifact, most trusted first.
  *
  * @remarks
- * `linked` is a call's answer saying so, and is the only one that takes no guessing. `declared` is
- * the model naming it through `record_artifact`, believed only where some call in the exchange
- * touched the location. `detected` is the loop reading a successful call as a write: a verb at the
- * front of its name and a path in its arguments. The last two are opt-in, through `artifacts` on
- * the loop's options.
+ * `linked` is a call's answer linking to it, and is the only one that takes no guessing. `declared`
+ * is the app's answer saying so (`ToolAnswer.artifacts`), which is the app's word, often passing on
+ * the model's. `detected` is a successful call read as a write: a verb at the front of its name and
+ * a path in its arguments, opt-in through `artifacts.detect` on the loop's options.
  */
 export const ArtifactSource = {
   Linked: 'linked',
@@ -248,10 +258,10 @@ export type ArtifactAction = (typeof ArtifactAction)[keyof typeof ArtifactAction
 export interface RunArtifact {
   /**
    * The link as the first call to give its uri gave it. A later call's says nothing new here, and
-   * a declaration only fills in a `title` or `description` it left out.
+   * a declared draft only fills in a `title` or `description` it left out.
    */
   link: ResourceLink;
-  /** The call that first linked to it, wrote it, or — for a declaration alone — last touched it. */
+  /** The call that first linked to it, wrote it, or said it made it. */
   callId: string;
   /** That call's tool. For a `call_tool`, the tool it named. */
   tool: string;
@@ -259,7 +269,7 @@ export interface RunArtifact {
   turn: number;
   /**
    * How many calls linked to it or wrote it. A deduplicated repeat does not count, since nothing
-   * was made twice, a call that links one uri twice counts once, and a declaration counts none.
+   * was made twice, a call that links one uri twice counts once, and a declared draft counts none.
    */
   count: number;
   /**

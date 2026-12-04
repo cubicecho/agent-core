@@ -225,12 +225,18 @@ export function progressEvents(completion: unknown, field: string = PROGRESS_FIE
  *
  * @param extraBody - The app's. Not written to.
  * @param field - The field progress is asked for under.
- * @returns A new body whose `field` object says `progress: true` unless the app's own says
- * otherwise, the app's other fields under it kept.
+ * @param [artifactTool] - The app's artifact tool, for the server's loop to tell its model of.
+ * @returns A new body whose `field` object says `progress: true`, and names `artifactTool` where
+ * there is one, unless the app's own says otherwise, the app's other fields under it kept.
  */
-function askingProgress(extraBody: Record<string, unknown>, field: string): Record<string, unknown> {
+function askingProgress(
+  extraBody: Record<string, unknown>,
+  field: string,
+  artifactTool?: string,
+): Record<string, unknown> {
   const own = extraBody[field];
-  return { ...extraBody, [field]: { progress: true, ...(isRecord(own) ? own : {}) } };
+  const asked = { progress: true, ...(artifactTool === undefined ? {} : { artifactTool }) };
+  return { ...extraBody, [field]: { ...asked, ...(isRecord(own) ? own : {}) } };
 }
 
 /** How `remoteRun` reads and asks for the server's progress. */
@@ -247,6 +253,13 @@ interface RemoteRunOptions {
    * @defaultValue `crypto.randomUUID`
    */
   newKey?: () => string;
+  /** The app's artifact tool, sent as `artifactTool` in the progress field. Absent sends none. */
+  artifactTool?: string;
+  /**
+   * Hears each of the server's own `artifact` events, the nested ones aside, for the caller's
+   * artifacts. The event is forwarded besides.
+   */
+  onArtifact?: (event: RunEvent) => void;
 }
 
 /** What an exchange with a remote agent adds to each turn of `runAgentLoop`. */
@@ -269,7 +282,8 @@ interface RemoteRun {
  *
  * @param extraBody - The config's `extraBody`. Not written to.
  * @param told - Hears every event the exchange emits, the server's and the loop's.
- * @param [options] - The progress field, and where keys come from.
+ * @param [options] - The progress field, where keys come from, the app's artifact tool, and who
+ * hears the server's artifacts.
  * @returns The exchange's remote half.
  *
  * @remarks
@@ -279,14 +293,20 @@ interface RemoteRun {
  * and end say the app's exchange, and the run's end is the app's to say. Neither are its words on a
  * request for input, which the loop says itself. A nested event, one with a `via`, is forwarded
  * whatever its kind, except a tool event of the reserved `ELICIT_TOOL` call. With progress off, the
- * loop's own events are all there is, and all are said.
+ * loop's own events are all there is, and all are said. The server's own `artifact` events also go
+ * to `onArtifact`, so what it made counts in the caller's artifacts.
  */
 export function remoteRun(
   extraBody: Record<string, unknown> | undefined,
   told: (event: RunEventInput | RunEvent) => void,
-  { field = PROGRESS_FIELD, newKey = () => globalThis.crypto.randomUUID() }: RemoteRunOptions = {},
+  {
+    field = PROGRESS_FIELD,
+    newKey = () => globalThis.crypto.randomUUID(),
+    artifactTool,
+    onArtifact,
+  }: RemoteRunOptions = {},
 ): RemoteRun {
-  const asked = askingProgress(extraBody ?? {}, field);
+  const asked = askingProgress(extraBody ?? {}, field, artifactTool);
   const options = asked[field];
   const isForwarding = isRecord(options) && options.progress === true;
   let runId: string | undefined;
@@ -312,6 +332,10 @@ export function remoteRun(
       const isForwarded = talksOfElicit(event) === false && (isNested(event) || UNFORWARDED.has(event.kind) === false);
       if (isForwarded) {
         told(event);
+      }
+      const isOwnArtifact = event.kind === RunEventKind.Artifact && isNested(event) === false;
+      if (isOwnArtifact) {
+        onArtifact?.(event);
       }
     },
     turnHeaders: () => ({ [IDEMPOTENCY_HEADER]: newKey() }),

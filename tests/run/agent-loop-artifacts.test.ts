@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToolDiscovery } from '../../src/core/config.ts';
 import { RunEventKind } from '../../src/run/events.ts';
 import { FinishReason, Role } from '../../src/wire/wire.ts';
 import { type Create, chunks, config, type Message, says, tool, toolNames } from '../helpers.ts';
@@ -13,8 +12,7 @@ vi.mock('../../src/endpoint/client.ts', async (importOriginal) => ({
 
 const { runAgentLoop } = await import('../../src/run/agent-loop.ts');
 const { resetCapabilities } = await import('../../src/endpoint/capabilities.ts');
-const { CALL_TOOL } = await import('../../src/tools/tool-loading.ts');
-const { RECORD_ARTIFACT } = await import('../../src/run/artifacts.ts');
+const { artifactToolPrompt } = await import('../../src/run/artifacts.ts');
 
 type ToolCallRequest = import('../../src/run/dispatch.ts').ToolCallRequest;
 type ToolCallResult = import('../../src/run/dispatch.ts').ToolCallResult;
@@ -41,8 +39,6 @@ const question: Message[] = [{ role: Role.User, content: 'hi' }];
 const bodies = () => create.mock.calls.map(([body]) => body);
 /** What each request was sent, by the name of every tool it declared. */
 const declared = () => bodies().map((body) => toolNames(body.tools));
-const results = (messages: Message[]) =>
-  messages.flatMap((message) => (message.role === Role.Tool ? [String(message.content)] : []));
 const names = ['fs__write_file', 'fs__read_file', 'fs__edit_file'];
 const tools = names.map(tool);
 const write = { path: 'work/plan.md', content: '# Plan' };
@@ -55,7 +51,7 @@ describe('artifacts', () => {
     create.mockReturnValueOnce(calls(['fs__write_file', write])).mockReturnValueOnce(says('done'));
     const result = await runAgentLoop({ config, messages: question, tools, dispatch: async () => 'wrote' });
     expect(result.artifacts).toEqual([]);
-    expect(declared()[0]).not.toContain(RECORD_ARTIFACT);
+    expect(declared()[0]).not.toContain('record_artifact');
   });
 
   describe('links', () => {
@@ -225,126 +221,53 @@ describe('artifacts', () => {
     });
   });
 
-  describe('declare', () => {
-    it('declares record_artifact after the host tools on every turn, and never dispatches it', async () => {
-      create
-        .mockReturnValueOnce(calls(['fs__write_file', write]))
-        .mockReturnValueOnce(calls([RECORD_ARTIFACT, { location: '/work/plan.md', title: 'Plan' }]))
-        .mockReturnValueOnce(says('done'));
-      const dispatch = vi.fn(async (_call: ToolCallRequest) => 'wrote');
-      const handed: ToolCallResult[] = [];
+  describe("an answer's own", () => {
+    it('adds and announces what an answer says it made, put down to that call', async () => {
+      create.mockReturnValueOnce(calls(['save', { body: 'x' }])).mockReturnValueOnce(says('done'));
+      const events: RunEventInput[] = [];
       const result = await runAgentLoop({
         config,
         messages: question,
-        tools: [tool('fs__write_file')],
-        hostTools: [tool('ask_person')],
-        toolOrder: false,
-        artifacts: { declare: true },
-        dispatch,
-        onToolResult: (answer) => handed.push(answer),
+        tools: [tool('save')],
+        dispatch: async () => ({
+          text: 'saved',
+          artifacts: [
+            { location: 'notes/a.md', source: 'declared', action: 'created', title: 'A', mediaType: 'text/markdown' },
+          ],
+        }),
+        onEvent: (event) => events.push(event),
       });
-      expect(declared()).toEqual([
-        ['fs__write_file', RECORD_ARTIFACT, 'ask_person'],
-        ['fs__write_file', RECORD_ARTIFACT, 'ask_person'],
-        ['fs__write_file', RECORD_ARTIFACT, 'ask_person'],
-      ]);
-      expect(dispatch.mock.calls.map(([call]) => call.name)).toEqual(['fs__write_file']);
-      expect(results(result.messages)).toEqual(['wrote', 'Recorded /work/plan.md.']);
-      expect(handed.map(({ name, ok }) => ({ name, ok }))).toEqual([
-        { name: 'fs__write_file', ok: true },
-        { name: RECORD_ARTIFACT, ok: true },
-      ]);
-      // Put down to the write that touched it, not to the declaration.
       expect(result.artifacts).toEqual([
         {
-          link: { uri: '/work/plan.md', name: 'plan.md', title: 'Plan', mimeType: 'text/markdown' },
+          link: { uri: 'notes/a.md', name: 'a.md', title: 'A', mimeType: 'text/markdown' },
           callId: 'c0',
-          tool: 'fs__write_file',
+          tool: 'save',
           turn: 0,
           count: 1,
           source: 'declared',
         },
       ]);
-      expect(result.used).toEqual(['fs__write_file']);
-      expect(result.toolCalls.map(({ name }) => name)).toEqual(['fs__write_file', RECORD_ARTIFACT]);
-    });
-
-    it('refuses a location no call in the run touched, for the model to read', async () => {
-      create
-        .mockReturnValueOnce(calls(['fs__read_file', { path: 'in.md' }]))
-        .mockReturnValueOnce(calls([RECORD_ARTIFACT, { location: 'answer.md' }], [RECORD_ARTIFACT, {}]))
-        .mockReturnValueOnce(says('done'));
-      const result = await runAgentLoop({
-        config,
-        messages: question,
-        tools,
-        artifacts: { declare: true },
-        dispatch: async () => 'contents',
-      });
-      expect(results(result.messages).slice(1)).toEqual([
-        'No tool call so far touched answer.md, so it was not recorded. Record only what one of your tools stored, after the call that stored it.',
-        'record_artifact needs a location.',
+      expect(events.filter((event) => event.kind === RunEventKind.Artifact)).toEqual([
+        expect.objectContaining({ id: 'c0', name: 'save', text: 'A', source: 'declared' }),
       ]);
-      expect(result.toolCalls.map(({ ok }) => ok)).toEqual([true, false, false]);
-      expect(result.artifacts).toEqual([]);
+      expect(JSON.stringify(create.mock.calls[1][0])).not.toContain('notes/a.md');
     });
 
-    it('does not believe a call that threw', async () => {
-      create
-        .mockReturnValueOnce(calls(['fs__write_file', write]))
-        .mockReturnValueOnce(calls([RECORD_ARTIFACT, { location: 'work/plan.md' }]))
-        .mockReturnValueOnce(says('done'));
+    it('fills in a detection with what the answer said, keeping the write’s action', async () => {
+      create.mockReturnValueOnce(calls(['fs__edit_file', write])).mockReturnValueOnce(says('done'));
       const result = await runAgentLoop({
         config,
         messages: question,
         tools,
-        artifacts: { declare: true },
-        dispatch: async () => {
-          throw new Error('disk full');
-        },
-      });
-      expect(result.artifacts).toEqual([]);
-    });
-
-    it('waits for the rest of its batch, so a write beside it in parallel is believed', async () => {
-      create
-        .mockReturnValueOnce(
-          calls([RECORD_ARTIFACT, { location: 'work/plan.md', title: 'Plan' }], ['fs__write_file', write]),
-        )
-        .mockReturnValueOnce(says('done'));
-      const result = await runAgentLoop({
-        config,
-        messages: question,
-        tools,
-        parallel: true,
-        artifacts: { declare: true },
-        dispatch: async () => {
-          await new Promise((resolve) => setTimeout(resolve, 5));
-          return 'wrote';
-        },
-      });
-      // Results still go back in the order asked.
-      expect(results(result.messages)).toEqual(['Recorded work/plan.md.', 'wrote']);
-      expect(result.artifacts.map(({ callId, source, link }) => ({ callId, source, title: link.title }))).toEqual([
-        { callId: 'c1', source: 'declared', title: 'Plan' },
-      ]);
-    });
-
-    it('fills in a detection and takes over its source, keeping the write’s action', async () => {
-      create
-        .mockReturnValueOnce(calls(['fs__edit_file', write]))
-        .mockReturnValueOnce(calls([RECORD_ARTIFACT, { location: 'work/plan.md', title: 'Plan', description: 'It.' }]))
-        .mockReturnValueOnce(says('done'));
-      const result = await runAgentLoop({
-        config,
-        messages: question,
-        tools,
-        artifacts: { declare: true, detect: true },
-        dispatch: async () => 'edited',
+        artifacts: { detect: true },
+        dispatch: async () => ({
+          text: 'edited',
+          artifacts: [{ location: '/work/plan.md', source: 'declared', action: 'created', title: 'Plan' }],
+        }),
       });
       expect(result.artifacts).toEqual([
         {
-          link: { uri: 'work/plan.md', name: 'plan.md', title: 'Plan', description: 'It.', mimeType: 'text/markdown' },
+          link: { uri: 'work/plan.md', name: 'plan.md', title: 'Plan', mimeType: 'text/markdown' },
           callId: 'c0',
           tool: 'fs__edit_file',
           turn: 0,
@@ -356,22 +279,63 @@ describe('artifacts', () => {
       ]);
     });
 
-    it('is declared beside the proxy tools, and refused through call_tool', async () => {
-      create
-        .mockReturnValueOnce(calls([CALL_TOOL, { name: RECORD_ARTIFACT, arguments: { location: 'x' } }]))
-        .mockReturnValueOnce(says('done'));
-      const dispatch = vi.fn(async () => 'never');
+    it('takes nothing from a call that threw', async () => {
+      create.mockReturnValueOnce(calls(['save', {}])).mockReturnValueOnce(says('done'));
       const result = await runAgentLoop({
-        config: { ...config, toolDiscovery: ToolDiscovery.Proxy },
+        config,
+        messages: question,
+        tools: [tool('save')],
+        dispatch: async () => {
+          throw new Error('disk full');
+        },
+      });
+      expect(result.artifacts).toEqual([]);
+    });
+  });
+
+  describe('the app’s artifact tool', () => {
+    it('tells the model of it in the system prompt, and never calls it', async () => {
+      create.mockReturnValueOnce(says('done'));
+      const dispatch = vi.fn(async () => 'never');
+      await runAgentLoop({
+        config,
+        systemPrompt: 'Be brief.',
         messages: question,
         tools,
-        catalog: [{ id: 'fs', label: 'FS', tools: names.map((name) => ({ name, description: name })) }],
-        artifacts: { declare: true },
+        hostTools: [tool('board__record_artifact')],
+        artifacts: { tool: 'board__record_artifact' },
         dispatch,
       });
-      expect(declared()[0]).toContain(RECORD_ARTIFACT);
+      expect(bodies()[0].messages[0]).toEqual({
+        role: Role.System,
+        content: `Be brief.\n\n${artifactToolPrompt('board__record_artifact')}`,
+      });
       expect(dispatch).not.toHaveBeenCalled();
-      expect(results(result.messages)[0]).toContain('call it directly');
+    });
+
+    it('is refused before any request where it names none of the app’s tools', async () => {
+      await expect(
+        runAgentLoop({
+          config,
+          messages: question,
+          tools,
+          artifacts: { tool: 'record_artifact' },
+          dispatch: async () => 'never',
+        }),
+      ).rejects.toThrow('artifacts.tool names record_artifact, which is none of the app');
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('is no tool the loop declares of its own', async () => {
+      create.mockReturnValueOnce(says('done'));
+      await runAgentLoop({
+        config,
+        messages: question,
+        tools: [...tools, tool('record_artifact')],
+        artifacts: { tool: 'record_artifact' },
+        dispatch: async () => 'never',
+      });
+      expect(declared()[0].filter((name) => name === 'record_artifact')).toHaveLength(1);
     });
   });
 });

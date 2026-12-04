@@ -1,63 +1,32 @@
-import type OpenAI from 'openai';
-import { FUNCTION_TOOL, SchemaType } from '../wire/wire.ts';
 import type { ResourceLink } from './dispatch.ts';
 import { ArtifactAction, ArtifactSource, type RunArtifact, type ToolCallRequest } from './dispatch.ts';
+import { type RunEvent, type RunEventInput, RunEventKind } from './events.ts';
 
 /**
- * What an exchange left behind, from the two sources that take a guess: the model saying so, and a
- * call that reads as a write. kanban-server and telos each grew these rules, and this is them in
- * one place; a call's `links`, which take no guessing, are kept by the same ledger.
+ * What an exchange left behind, beside the links its calls answered with: what an app's answer
+ * said of a location, and a call that reads as a write. kanban-server and telos each grew these
+ * rules, and this is them in one place, kept by the same ledger as the links.
  *
- * A declaration is believed only where some call in the exchange was given or answered with that
- * location. Without that, a model with no file tools "saves" its answer to a file it never wrote.
+ * The loop never asks the model what it made. Whoever executes a call says what it made: the
+ * server through a link, the app through its answer's `artifacts`, the loop by reading a write.
+ * The model names what none of them could see through a tool of the app's own (`artifacts.tool`).
  */
 
-/** The name of the tool the loop declares and answers itself when `artifacts.declare` is on. */
-export const RECORD_ARTIFACT = 'record_artifact';
-
-/** The definition of `record_artifact`, as the loop declares it beside the app's own tools. */
-export const RECORD_ARTIFACT_TOOL: OpenAI.ChatCompletionFunctionTool = {
-  type: FUNCTION_TOOL,
-  function: {
-    name: RECORD_ARTIFACT,
-    description:
-      'Name something one of your tools stored, so it is listed with your work: a file you wrote, ' +
-      'a page you published, an object you uploaded. Only for a location a tool was actually ' +
-      'given or answered with, and only after that call: one that no tool call so far touched ' +
-      'is refused. Your reply is already kept, so never record it, and never invent a file to put ' +
-      'it in. Calling this adds the title and description a person would want.',
-    parameters: {
-      type: SchemaType.Object,
-      properties: {
-        location: {
-          type: SchemaType.String,
-          description: 'The path or URI, exactly as the tool that stored it was given it.',
-        },
-        title: { type: SchemaType.String, description: 'A short name for it.' },
-        description: { type: SchemaType.String, description: 'One sentence on what it is for.' },
-        mediaType: { type: SchemaType.String, description: 'e.g. text/markdown. Optional.' },
-      },
-      required: ['location'],
-      additionalProperties: false,
-    },
-  },
-};
-
 /**
- * Which of the guessing sources an exchange collects, beside the links every exchange keeps.
+ * How an exchange collects artifacts beyond the links and answers every exchange keeps.
  *
  * @remarks
- * Both are off by default: `linked` is the source to rely on, and these are for servers that
- * never send a `resource_link`.
+ * Detection is off by default: `linked` is the source to rely on, and it is for servers that never
+ * send a `resource_link`.
  */
 export interface ArtifactOptions {
   /**
-   * Declares `record_artifact` on every turn and answers it in the loop, never through `dispatch`.
-   * The app's own tool of that name, if it has one, is not dispatched while this is on.
-   *
-   * @defaultValue `false`
+   * One of the app's own tools (`tools` or `hostTools`) where the model records what the loop
+   * cannot see: a file made through a shell, an output worth a name. The loop never calls it; it
+   * tells the model of it in the system prompt, and a remote agent in the request's progress field
+   * as `artifactTool`. A name that is none of the app's tools is refused before the first request.
    */
-  declare?: boolean;
+  tool?: string;
   /**
    * Reads every successful call for the shape of a write. A predicate reads only the calls it
    * passes, which is how an app keeps its own tools' writes — a note on its board — off the list.
@@ -68,17 +37,17 @@ export interface ArtifactOptions {
 }
 
 /**
- * What one declaration or detection said of a location, before it is merged into the exchange's.
+ * What an app's answer or a detection said of a location, before it is merged into the exchange's.
  */
 export interface ArtifactDraft {
   /** The path or URI, trimmed. */
   location: string;
   source: typeof ArtifactSource.Declared | typeof ArtifactSource.Detected;
-  /** What was done to it. A declaration says `created`, and never moves an earlier write's. */
+  /** What was done to it. A declared draft never moves an earlier write's. */
   action: ArtifactAction;
   title?: string;
   description?: string;
-  /** As declared, or else a guess off the extension. */
+  /** As said, or else a guess off the extension. */
   mediaType?: string;
   /** The bytes of the content the write carried, where its arguments held it. */
   sizeBytes?: number;
@@ -86,6 +55,9 @@ export interface ArtifactDraft {
 
 /** The call an artifact is put down to: the one that linked it, wrote it, or touched it. */
 export type ArtifactFrom = Pick<RunArtifact, 'callId' | 'tool' | 'turn'>;
+
+/** Every action an artifact event may say. */
+const ACTIONS: ReadonlySet<string> = new Set(Object.values(ArtifactAction));
 
 /** A verb at the front of a tool name that means something was written somewhere. */
 const WRITE_VERB = /^(write|create|save|upload|put|append|edit|move|rename|copy|publish|delete|remove)(_|$)/;
@@ -177,29 +149,6 @@ export function detectArtifact(name: string, args: Record<string, unknown>): Art
   };
 }
 
-/**
- * What the model said through `record_artifact`.
- *
- * @param args - The call's arguments.
- * @returns The draft, or `null` where it named no location.
- */
-export function declaredArtifact(args: Record<string, unknown>): ArtifactDraft | null {
-  const text = (key: string) => (typeof args[key] === 'string' ? args[key].trim() : '');
-  const location = text('location');
-  if (location === '') {
-    return null;
-  }
-  const mediaType = text('mediaType') || mediaTypeFor(location);
-  return {
-    location,
-    source: ArtifactSource.Declared,
-    action: ArtifactAction.Created,
-    ...(text('title') ? { title: text('title') } : {}),
-    ...(text('description') ? { description: text('description') } : {}),
-    ...(mediaType ? { mediaType } : {}),
-  };
-}
-
 const MEDIA_TYPES: Record<string, string> = {
   md: 'text/markdown',
   markdown: 'text/markdown',
@@ -257,7 +206,7 @@ export const artifactSource = (artifact: Pick<RunArtifact, 'source'>) => artifac
  * @param location - The path or URI.
  * @returns The bare form, so `/work/a.md`, `work/a.md` and `file:///work/a.md` compare equal.
  */
-function bare(location: string): string {
+export function bareLocation(location: string): string {
   return location
     .trim()
     .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
@@ -291,22 +240,20 @@ function linkOf(draft: ArtifactDraft): ResourceLink {
 const callKey = ({ callId, turn }: ArtifactFrom) => `${turn}\0${callId}`;
 
 /**
- * An exchange's artifacts, one per location, and what its calls touched for a declaration to be
- * checked against.
+ * An exchange's artifacts, one per location, merged by one set of rules; public so a loop that is
+ * not this package's keeps the same ones.
  *
  * @remarks
  * The merge rules are kanban-server's. A later write moves `action` and `sizeBytes` on and leaves
- * the rest; a declaration over a detection fills in what only the model could say and takes the
+ * the rest; a declared draft over a detection fills in what only the app could say and takes the
  * source over, without turning an `updated` back into `created`. A link is the server's word, so
- * a declaration over one fills only what it left out, and a link over either guess takes over.
- * Each method that adds a location answers with the new artifact, for the caller to announce;
- * a merge into one already known answers nothing, since the event says when a location was first
- * seen and the result says what it ended as.
+ * a declared draft over one fills only what it left out, and a link over either guess takes over.
+ * Each method that adds a location answers with the new artifact, for the caller to announce
+ * (`artifactEvent`); a merge into one already known answers nothing, since the event says when a
+ * location was first seen and the result says what it ended as.
  */
-export class RunArtifacts {
+export class ArtifactLedger {
   readonly #byLocation = new Map<string, RunArtifact>();
-  /** Each string a call was given or answered with, bare, beside the call. Kept only to declare. */
-  readonly #witnessed: { text: string; from: ArtifactFrom }[] = [];
   /** The last call each artifact was counted for, so a call that links and writes one counts once. */
   readonly #countedFor = new WeakMap<RunArtifact, string>();
 
@@ -359,59 +306,15 @@ export class RunArtifacts {
   }
 
   /**
-   * Keeps what a successful call was given and answered, so a declaration naming it is believed.
-   *
-   * @param args - The call's arguments. Every string in them, however deep, is kept bare.
-   * @param answer - What the call answered, kept whole.
-   * @param links - The uris its answer linked to.
-   * @param from - The call.
-   */
-  witness(args: Record<string, unknown>, answer: string, links: ResourceLink[], from: ArtifactFrom): void {
-    const strings = (value: unknown): void => {
-      if (typeof value === 'string') {
-        this.#witnessed.push({ text: bare(value), from });
-      } else if (Array.isArray(value)) {
-        for (const item of value) {
-          strings(item);
-        }
-      } else if (value && typeof value === 'object') {
-        for (const held of Object.values(value)) {
-          strings(held);
-        }
-      }
-    };
-    strings(args);
-    this.#witnessed.push({ text: answer, from });
-    for (const { uri } of links) {
-      this.#witnessed.push({ text: bare(uri), from });
-    }
-  }
-
-  /**
-   * The latest call in the exchange that was given or answered with `location`, which is telos's
-   * rule for believing a declaration.
-   *
-   * @param location - The path or URI a declaration names.
-   * @returns That call, or `undefined` where none was. A blank location was touched by none.
-   */
-  seen(location: string): ArtifactFrom | undefined {
-    const wanted = bare(location);
-    if (wanted === '') {
-      return undefined;
-    }
-    return this.#witnessed.findLast(({ text }) => text === wanted || text.includes(wanted))?.from;
-  }
-
-  /**
-   * Merges a declaration or a detection into the artifact at its location, or adds one.
+   * Merges a declared or detected draft into the artifact at its location, or adds one.
    *
    * @param draft - What was said of the location.
-   * @param from - The call to put a new artifact down to: the write, or for a declaration the call
-   * that touched the location. A merge keeps the earlier one's.
+   * @param from - The call to put a new artifact down to: the one that wrote or described it. A
+   * merge keeps the earlier one's.
    * @returns The artifact where this added one, and `undefined` where it merged into one known.
    *
    * @remarks
-   * A declaration also finds an artifact whose location is the same bare, so a model's
+   * A declared draft also finds an artifact whose location is the same bare, so an app's
    * `/work/a.md` describes the `work/a.md` the write was given rather than standing beside it.
    */
   add(draft: ArtifactDraft, from: ArtifactFrom): RunArtifact | undefined {
@@ -441,7 +344,7 @@ export class RunArtifacts {
       return undefined;
     }
     const isLinked = known.source === undefined;
-    // Over a link, only what it left out; over a guess, what the model said wins.
+    // Over a link, only what it left out; over a guess, what the app said wins.
     const fill = (field: 'title' | 'description' | 'mimeType', value: string | undefined) => {
       const isTaken = isLinked && Boolean(known.link[field]);
       const shouldFill = value && isTaken === false;
@@ -473,8 +376,8 @@ export class RunArtifacts {
   }
 
   /**
-   * The artifact a draft lands on: the one at its location, or for a declaration one that is the
-   * same location bare.
+   * The artifact a draft lands on: the one at its location, or for a declared draft one that is
+   * the same location bare.
    *
    * @param draft - What was said.
    * @returns The artifact, or `undefined` where the location is new.
@@ -484,7 +387,84 @@ export class RunArtifacts {
     if (exact !== undefined || draft.source === ArtifactSource.Detected) {
       return exact;
     }
-    const wanted = bare(draft.location);
-    return [...this.#byLocation.values()].find((artifact) => bare(artifact.link.uri) === wanted);
+    const wanted = bareLocation(draft.location);
+    return [...this.#byLocation.values()].find((artifact) => bareLocation(artifact.link.uri) === wanted);
   }
+}
+
+/**
+ * The `artifact` event that announces a newly added artifact, as the loop sends it.
+ *
+ * @param artifact - The artifact, as a ledger method answered it.
+ * @returns The event: `id` the call, `name` the tool, `text` the title or else the location, the
+ * link, and the source and action where it was a guess.
+ */
+export function artifactEvent(artifact: RunArtifact): RunEventInput {
+  const { link, callId, tool, source, action } = artifact;
+  return {
+    kind: RunEventKind.Artifact,
+    id: callId,
+    name: tool,
+    text: link.title || link.uri,
+    link,
+    ...(source === undefined ? {} : { source }),
+    ...(action === undefined ? {} : { action }),
+  };
+}
+
+/**
+ * The system prompt's line on the app's artifact tool, which the loop writes where `artifacts.tool`
+ * names one.
+ *
+ * @param tool - The tool's name, as the model calls it.
+ * @returns One paragraph: what to record with it, and what not to.
+ */
+export function artifactToolPrompt(tool: string): string {
+  return (
+    `Record with ${tool} what you made for this task that no tool call already reported: a file ` +
+    'written through a shell, an output that needs a name or a description. Record only what ' +
+    'exists, after the call that made it, and never your reply itself.'
+  );
+}
+
+/**
+ * Puts an artifact a remote agent's server announced into the caller's ledger, keeping what the
+ * server knew of it: a link stays a link, and a guess stays the guess it was.
+ *
+ * @param ledger - The caller's exchange's artifacts. Written to.
+ * @param event - The server's own `artifact` event, not a nested one, carrying its `link`.
+ * @param turn - The caller's turn the server's answer came in.
+ *
+ * @remarks
+ * Nothing is announced: the server's event is already forwarded to the app.
+ */
+export function remoteArtifact(
+  ledger: ArtifactLedger,
+  event: Pick<RunEvent, 'link' | 'id' | 'name' | 'source' | 'action'>,
+  turn: number,
+): void {
+  const { link, source, action } = event;
+  // Read off a server's stream, so checked before it is believed.
+  const isLink = typeof link === 'object' && link !== null && typeof link.uri === 'string' && link.uri !== '';
+  if (isLink === false) {
+    return;
+  }
+  const from: ArtifactFrom = { callId: event.id ?? '', tool: event.name ?? '', turn };
+  const isGuess = source === ArtifactSource.Declared || source === ArtifactSource.Detected;
+  if (isGuess === false) {
+    ledger.link([link], from);
+    return;
+  }
+  const isKnownAction = typeof action === 'string' && ACTIONS.has(action);
+  ledger.add(
+    {
+      location: link.uri,
+      source,
+      action: isKnownAction ? action : ArtifactAction.Created,
+      ...(link.title ? { title: link.title } : {}),
+      ...(link.description ? { description: link.description } : {}),
+      ...(link.mimeType ? { mediaType: link.mimeType } : {}),
+    },
+    from,
+  );
 }

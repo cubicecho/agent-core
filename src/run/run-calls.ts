@@ -28,11 +28,11 @@ import {
   Role,
 } from '../wire/wire.ts';
 import {
+  type ArtifactDraft,
   type ArtifactFrom,
-  declaredArtifact,
+  type ArtifactLedger,
+  artifactEvent,
   detectArtifact,
-  RECORD_ARTIFACT,
-  type RunArtifacts,
 } from './artifacts.ts';
 import type {
   EndedBy,
@@ -494,18 +494,23 @@ type Ending = false | Pick<EndedBy, 'reason'>;
  * A dispatcher's answer in the one shape, whichever it gave.
  *
  * @param answer - What `dispatch` resolved to.
- * @returns The text, the links and whether it ends the exchange, a string answer having no links
- * and ending nothing.
+ * @returns The text, the links, the artifacts it said it made and whether it ends the exchange, a
+ * string answer having no links or artifacts and ending nothing.
  */
-function answerOf(answer: string | ToolAnswer): { text: string; links: ResourceLink[]; end: Ending } {
+function answerOf(answer: string | ToolAnswer): {
+  text: string;
+  links: ResourceLink[];
+  drafts: ArtifactDraft[];
+  end: Ending;
+} {
   if (typeof answer === 'string') {
-    return { text: answer, links: [], end: false };
+    return { text: answer, links: [], drafts: [], end: false };
   }
-  const { text, links = [], end = false } = answer;
+  const { text, links = [], artifacts: drafts = [], end = false } = answer;
   if (typeof end === 'object') {
-    return { text, links, end: { reason: end.reason } };
+    return { text, links, drafts, end: { reason: end.reason } };
   }
-  return { text, links, end: end ? {} : false };
+  return { text, links, drafts, end: end ? {} : false };
 }
 
 /**
@@ -528,9 +533,7 @@ export interface Calling {
   used: Set<string>;
   toolCalls: ToolCallOutcome[];
   /** What the exchange's calls linked to, wrote, or were said to have stored, by location. */
-  artifacts: RunArtifacts;
-  /** Whether `record_artifact` is the loop's to answer, and every successful call is witnessed. */
-  declares: boolean;
+  artifacts: ArtifactLedger;
   /** Which successful calls are read for the shape of a write. Absent where none are. */
   detects: ((call: ToolCallRequest) => boolean) | undefined;
   dedupable: (call: ToolCallRequest) => boolean;
@@ -649,55 +652,34 @@ async function once<T>(answered: Map<string, Promise<T>>, key: string, make: () 
  * @param added - The new artifacts, each told once.
  */
 function announceArtifacts(run: Calling, added: RunArtifact[]) {
-  for (const { link, callId, tool } of added) {
-    run.onEvent({ kind: RunEventKind.Artifact, id: callId, name: tool, text: link.title || link.uri, link });
+  for (const artifact of added) {
+    run.onEvent(artifactEvent(artifact));
   }
 }
 
 /**
- * Adds what one successful call produced to the exchange's artifacts: its links, and — where the
- * exchange collects them — what it was given and answered, and the write it reads as.
+ * Adds what one successful call produced to the exchange's artifacts: its links, what its answer
+ * said it made, and, where the exchange detects them, the write it reads as.
  *
  * @param run - The exchange. Written to: its `artifacts`.
  * @param request - The call, under the tool it was shown as.
- * @param content - What it answered.
  * @param links - What its answer linked to.
+ * @param drafts - What its answer said it made or described.
  * @param from - The call, as an artifact is put down to it.
  */
-function collect(run: Calling, request: ToolCallRequest, content: string, links: ResourceLink[], from: ArtifactFrom) {
+function collect(
+  run: Calling,
+  request: ToolCallRequest,
+  links: ResourceLink[],
+  drafts: ArtifactDraft[],
+  from: ArtifactFrom,
+) {
   announceArtifacts(run, run.artifacts.link(links, from));
-  if (run.declares) {
-    run.artifacts.witness(request.args, content, links, from);
+  const detected = run.detects?.(request) ? detectArtifact(request.name, request.args) : null;
+  for (const draft of detected ? [detected, ...drafts] : drafts) {
+    const added = run.artifacts.add(draft, from);
+    announceArtifacts(run, added ? [added] : []);
   }
-  const draft = run.detects?.(request) ? detectArtifact(request.name, request.args) : null;
-  const added = draft ? run.artifacts.add(draft, from) : undefined;
-  announceArtifacts(run, added ? [added] : []);
-}
-
-/**
- * Answers a `record_artifact`, keeping the declaration where some call in the exchange touched
- * the location.
- *
- * @param run - The exchange. Written to: its `artifacts`, where the declaration is believed.
- * @param args - The call's arguments.
- * @returns What the model reads. Throws, which the model reads instead, for a declaration with no
- * location or one no call in the exchange was given or answered with.
- */
-function answerRecord(run: Calling, args: Record<string, unknown>): string {
-  const draft = declaredArtifact(args);
-  if (draft === null) {
-    throw new Error(`${RECORD_ARTIFACT} needs a location.`);
-  }
-  const from = run.artifacts.seen(draft.location);
-  if (from === undefined) {
-    throw new Error(
-      `No tool call so far touched ${draft.location}, so it was not recorded. ` +
-        'Record only what one of your tools stored, after the call that stored it.',
-    );
-  }
-  const added = run.artifacts.add(draft, from);
-  announceArtifacts(run, added ? [added] : []);
-  return `Recorded ${draft.location}.`;
 }
 
 /** One call made ready to run: what an app is told of it, and what `dispatch` would be handed. */
@@ -706,8 +688,6 @@ interface Prepared {
   request: ToolCallRequest;
   /** Whether the call is a `load_tools` the loop answers itself. */
   load: boolean;
-  /** Whether the call is a `record_artifact` the loop answers itself. */
-  record: boolean;
   /** Whether the call is a remote agent's request for input, which the loop answers itself. */
   elicit: boolean;
   /** Why a `call_tool` was refused before it was dispatched, which is then its answer. */
@@ -721,7 +701,7 @@ interface Prepared {
 }
 
 /** A call looked through: the request every app callback is handed, and who answers it. */
-interface LookedThrough extends Pick<Prepared, 'request' | 'load' | 'record' | 'elicit' | 'refused'> {
+interface LookedThrough extends Pick<Prepared, 'request' | 'load' | 'elicit' | 'refused'> {
   /** Whether it is a `call_tool` looked through to the tool it names. */
   proxy: boolean;
   /** Whether it would reach `dispatch`: its arguments read, and the loop not answering it itself. */
@@ -764,15 +744,14 @@ function lookThrough(run: Calling, entry: ReadCall): LookedThrough {
   // By the name the model called, not the one a `call_tool` wraps: `load_tools` is not in
   // the catalogue, and one reached through `call_tool` is refused like any other.
   const load = onDemand && call.function.name === LOAD_TOOLS;
-  const record = run.declares && call.function.name === RECORD_ARTIFACT;
   const isReserved = call.function.name === ELICIT_TOOL;
   const elicit = isReserved && run.elicit !== undefined;
   // Only a remote agent asks for input: from a model, this is a name it made up.
   if (isReserved && elicit === false && args) {
     refused = { error: new Error(`${ELICIT_TOOL} is reserved, and is not a tool you can call.`) };
   }
-  const dispatched = args !== undefined && load === false && record === false && !elicit && refused === undefined;
-  return { request, load, record, elicit, refused, proxy, dispatched };
+  const dispatched = args !== undefined && load === false && !elicit && refused === undefined;
+  return { request, load, elicit, refused, proxy, dispatched };
 }
 
 /**
@@ -784,10 +763,10 @@ function lookThrough(run: Calling, entry: ReadCall): LookedThrough {
  * an identical call. `dedupeToolCalls` is asked only of a call that would reach `dispatch`.
  */
 function prepare(run: Calling, entry: ReadCall): Prepared {
-  const { request, load, record, elicit, refused, proxy, dispatched } = lookThrough(run, entry);
+  const { request, load, elicit, refused, proxy, dispatched } = lookThrough(run, entry);
   // Keyed on the inner call, so one made through `call_tool` and one made natively share.
   const key = `${request.name}\0${proxy ? JSON.stringify(request.args) : entry.normal}`;
-  return { entry, request, load, record, elicit, refused, dedupable: dispatched && run.dedupable(request), key };
+  return { entry, request, load, elicit, refused, dedupable: dispatched && run.dedupable(request), key };
 }
 
 /** One call of a turn handed back to the app: the call as read, and the request the app is handed. */
@@ -868,18 +847,17 @@ function announceCall(run: Calling, request: ToolCallRequest) {
  * @param prepared - The call.
  * @param answered - The turn's calls already made, by key. A call that threw is not in it.
  * @param batch - The keys of the calls in the batch being gathered, which a repeat shares.
- * @returns True for a `load_tools`, a `record_artifact`, a request for input, a call whose arguments could not be read,
- * a `call_tool` that was refused, and an identical repeat that `dedupeToolCalls` answers from the
+ * @returns True for a `load_tools`, a request for input, a call whose arguments could not be read, a
+ * `call_tool` that was refused, and an identical repeat that `dedupeToolCalls` answers from the
  * first.
  */
 const answersItself = (
-  { entry, load, record, elicit, refused, dedupable, key }: Prepared,
+  { entry, load, elicit, refused, dedupable, key }: Prepared,
   answered: ReadonlyMap<string, unknown>,
   batch: ReadonlySet<string>,
 ) =>
   entry.args === undefined ||
   load ||
-  record ||
   elicit ||
   refused !== undefined ||
   (dedupable && (answered.has(key) || batch.has(key)));
@@ -954,7 +932,7 @@ async function runCall(
   turn: number,
 ): Promise<Ran> {
   const { signal } = run;
-  const { entry, request, load, record, refused, dedupable, key } = prepared;
+  const { entry, request, load, refused, dedupable, key } = prepared;
   const { call, args, error: unreadable } = entry;
   const { name } = request;
   // Told as its own events and to no tool callback, so what a person typed reaches only the server.
@@ -965,6 +943,7 @@ async function runCall(
   const { report, close } = reportFor(run, call.id, name);
   let content: string;
   let links: ResourceLink[] = [];
+  let drafts: ArtifactDraft[] = [];
   let end: Ending = false;
   let ok = true;
   let loads: LoadCounts | undefined;
@@ -979,8 +958,6 @@ async function runCall(
     }
     if (load) {
       ({ content, ok, counts: loads } = answerLoad(run, args));
-    } else if (record) {
-      content = answerRecord(run, args);
     } else {
       if (refused) {
         throw refused.error;
@@ -994,7 +971,7 @@ async function runCall(
       const answer = dedupable
         ? await once(answered, key, () => run.dispatch(request, signal, report))
         : await run.dispatch(request, signal, report);
-      ({ text: content, links, end } = answerOf(answer));
+      ({ text: content, links, drafts, end } = answerOf(answer));
       content = nonEmpty(content);
     }
   } catch (error) {
@@ -1015,9 +992,9 @@ async function runCall(
     ...(loads ? { loads } : {}),
   });
   // Only what `dispatch` answered made anything, and a repeat made nothing the first did not.
-  const isMade = ok && load === false && record === false && shared === false;
+  const isMade = ok && load === false && shared === false;
   if (isMade) {
-    collect(run, request, content, links, { callId: call.id, tool: name, turn });
+    collect(run, request, links, drafts, { callId: call.id, tool: name, turn });
   }
   const result: ToolCallResult = { id: call.id, name, ok, content, ...(links.length ? { links } : {}) };
   run.onToolResult?.(result);
@@ -1117,12 +1094,8 @@ export async function runCalls(
         outcomes[at] = result;
         ends[at] = end;
       };
-      // A declaration describes what the batch beside it stored, so it waits for the rest of the
-      // batch: run together, it would be checked before the write it names had answered.
       const positions = parsed.slice(start, to).map((_, offset) => start + offset);
-      const isRecordCall = (at: number) => ready(at).record;
-      await Promise.all(positions.filter((at) => isRecordCall(at) === false).map(runAt));
-      await Promise.all(positions.filter(isRecordCall).map(runAt));
+      await Promise.all(positions.map(runAt));
       for (const { id, name, ok, content } of outcomes.slice(from, to).flatMap((outcome) => outcome ?? [])) {
         if (isToolCall(name)) {
           toolCalls.push({ id, name, ok });

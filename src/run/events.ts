@@ -7,7 +7,7 @@ import { LOAD_TOOLS } from '../tools/tool-loading.ts';
 import type { TurnUsage } from '../wire/stream.ts';
 import { CacheBreakReason } from '../wire/stream.ts';
 import { FinishReason } from '../wire/wire.ts';
-import { type ResourceLink, ServerLogLevel } from './dispatch.ts';
+import { type ArtifactAction, type ArtifactSource, type ResourceLink, ServerLogLevel } from './dispatch.ts';
 
 /**
  * What a run is doing, while it is doing it.
@@ -94,11 +94,12 @@ export const RunEventKind = {
    */
   Input: 'input',
   /**
-   * A tool call's answer linked to something the exchange had not produced before — or, where the
-   * exchange collects them, a write was detected or a declaration believed at a new location. `id`
-   * is the call's the artifact is put down to, `name` its tool, `text` the link's title or else its
-   * uri, and `link` the link itself. Once per location per exchange: a later call that links or
-   * writes it again only adds to its count, and a declaration over it only fills it in.
+   * A tool call's answer linked to something the exchange had not produced before, or said it made
+   * or described one (its `artifacts`), or, where the exchange detects them, a write was read at a
+   * new location. `id` is the call's the artifact is put down to, `name` its tool, `text` the link's
+   * title or else its uri, `link` the link itself, and `source` and `action` what a guess said.
+   * Once per location per exchange: a later call that links or writes it again only adds to its
+   * count, and a declared draft over it only fills it in.
    */
   Artifact: 'artifact',
   /**
@@ -286,6 +287,13 @@ export interface RunEvent {
    * an event built before it existed still compiles.
    */
   link?: ResourceLink;
+  /**
+   * How the artifact came to be known, on `artifact` and on no other kind; absent for a link, as on
+   * `RunArtifact`. Optional for the reason `id` is.
+   */
+  source?: ArtifactSource;
+  /** What a detected write did, on `artifact` and on no other kind. Optional for the reason `id` is. */
+  action?: ArtifactAction;
   /**
    * The level the server logged at, on `server-log` and on no other kind. Optional for the reason
    * `id` is.
