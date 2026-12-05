@@ -431,6 +431,8 @@ export {
   ElicitMode,
   elicitModesOf,
   RUN_EVENT_META_KEY,
+  SESSION_META_KEY,
+  sessionOf,
 } from './wire/meta.ts';
 export {
   backoffMs,

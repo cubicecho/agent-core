@@ -7,6 +7,8 @@ import {
   depthOf,
   ElicitMode,
   elicitModesOf,
+  SESSION_META_KEY,
+  sessionOf,
 } from '../../src/wire/meta.ts';
 
 describe('depthOf', () => {
@@ -25,6 +27,27 @@ describe('depthOf', () => {
     ];
     for (const meta of metas) {
       expect(depthOf(meta)).toBe(APP_RUN_DEPTH);
+    }
+  });
+});
+
+describe('sessionOf', () => {
+  it('reads the session a call named, trimmed', () => {
+    expect(sessionOf({ [SESSION_META_KEY]: 'chat-42' })).toBe('chat-42');
+    expect(sessionOf({ [SESSION_META_KEY]: '  chat-42 ' })).toBe('chat-42');
+  });
+
+  it('reads anything else as no session', () => {
+    const metas = [
+      undefined,
+      null,
+      'chat-42',
+      [],
+      {},
+      ...['', '   ', 42, null, {}].map((s) => ({ [SESSION_META_KEY]: s })),
+    ];
+    for (const meta of metas) {
+      expect(sessionOf(meta)).toBeNull();
     }
   });
 });
