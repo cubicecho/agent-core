@@ -1,3 +1,10 @@
+## [9.1.1](https://github.com/cubicecho/agent-core/compare/v9.1.0...v9.1.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **wire:** read the session in the extension's { id } shape ([c557f40](https://github.com/cubicecho/agent-core/commit/c557f402b86b33c76681190875335e5f6c394e70))
+
 # [9.1.0](https://github.com/cubicecho/agent-core/compare/v9.0.0...v9.1.0) (2026-12-05)
 
 
