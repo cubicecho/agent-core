@@ -94,6 +94,7 @@ An MCP call's `_meta` carries what the two sides of a router tell each other, un
 | Key | Holds | Reader |
 | --- | --- | --- |
 | `AGENT_DEPTH_META_KEY` | how many agents deep the run a call would start is | `depthOf(meta)`: the depth, or `APP_RUN_DEPTH` (`0`) for anything else |
+| `SESSION_META_KEY` | the session (the app's conversation) the run making the call belongs to; a label only | `sessionOf(meta)`: the string, trimmed, or null |
 | `RUN_EVENT_META_KEY` | a `RunEvent`, on a progress notification | |
 | `CLIENT_CAPABILITIES_META_KEY` | the caller's capabilities, MCP's `io.modelcontextprotocol/clientCapabilities` | `elicitModesOf(meta)`: the `ElicitMode`s it can answer in, `form` for an `elicitation` of `{}` |
 | `CAN_ELICIT_META_KEY` | deprecated: `true` for form mode, read only where no capabilities are named | `elicitModesOf(meta)` |

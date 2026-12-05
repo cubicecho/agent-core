@@ -26,12 +26,28 @@ Session    one conversation over time
     └ Turn     one model reply, plus running any tools it asked for
 ```
 
-A person writes "get me some info about my email". That message starts an **exchange**. In
-**turn 1** the model reads it and replies "call `search_email`", and the package runs that tool.
-In **turn 2** the model reads the results and writes the answer, and the exchange is over: one
-exchange, two turns. In a chat app the **run** holds just that exchange, and the **session** is
-the whole conversation it belongs to. An app with a workflow, such as a task made of a triage
-stage and a fix stage, runs one exchange per stage inside a single run.
+In plain terms:
+
+- **Session:** the whole conversation. The app keeps it and may restore or continue it later; this
+  package only uses its id as a key. It holds a list of runs.
+- **Run:** the work needed to finish one task, from what started it until the app says it is done.
+  It holds one exchange or more.
+- **Exchange:** one back and forth. An input goes in (a person's message, or the app's answers to
+  calls it was handed) and the loop works until it has a reply, or until it must wait for the app.
+- **Turn:** one step the model takes: one reply, plus running the tools that reply asked for.
+
+Three examples:
+
+1. **A chat message.** A person writes "get me some info about my email". That message starts an
+   **exchange**. In **turn 1** the model replies "call `search_email`", and the package runs that
+   tool. In **turn 2** the model reads the results and writes the answer, and the exchange is over:
+   one exchange, two turns. The **run** holds just that exchange, and the **session** is the whole
+   chat it belongs to.
+2. **A call handed back.** The model calls `confirm_delete`, which only the app can answer (it asks
+   the person). The first exchange ends waiting. When the person says yes, the app sends the answer
+   in and a second exchange finishes the job: one run, two exchanges, under the same run id.
+3. **A workflow.** A task made of a triage stage and a fix stage runs one exchange per stage, named
+   `triage` and `fix`, inside a single run.
 
 ## Flow
 
@@ -244,7 +260,8 @@ From a JSON file, or a stored row, to the settings an exchange uses.
 - **Session:** one conversation over time, which may hold many runs; it starts, ends and can be
   deleted. Owner: the `sessionStart`, `sessionEnd` and `sessionDelete` hook events; the loop's
   `AgentLoopOptions.session` is its key, sent as `SESSION_HEADER` for router affinity and used to
-  pin a slot.
+  pin a slot, and an MCP call names it under `SESSION_META_KEY` (`sessionOf` reads it) so a router
+  files the run it starts in the same session.
 - **Run:** one whole job, from what triggered it to its finish: every exchange in it, plus the
   app's own events, under one run id on the event bus. In a chat app a run holds one exchange; in
   a task workflow, one exchange per stage. Owner: the `runId` of `RunEvent`, `emit`, `watch`,
