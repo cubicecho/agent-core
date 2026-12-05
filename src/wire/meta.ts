@@ -16,8 +16,9 @@ import { isRecord } from '../core/guards.ts';
 export const AGENT_DEPTH_META_KEY = 'cubicecho.com/agent-depth' as const;
 
 /**
- * The `_meta` key a call names the session it was made in under: the conversation, kept by the app,
- * that the run making the call belongs to. A router files the run the call starts under it, so one
+ * The `_meta` key a call names the session it was made in under, as `{ id }`: the conversation, kept
+ * by the app, that the run making the call belongs to. It is the `com.cubicecho/session` extension's
+ * id, which `@cubicecho/mcp-host` exports as `SESSION_EXTENSION_ID`. A router files the run the call starts under it, so one
  * session's runs group together however many agents they passed through.
  *
  * @remarks
@@ -71,15 +72,17 @@ export function depthOf(meta: unknown): number {
 }
 
 /**
- * The session a call was made in, from the call's `_meta`.
+ * The session a call was made in, from the call's `_meta`, in the `com.cubicecho/session` extension's
+ * shape: `{ id }` under `SESSION_META_KEY`.
  *
  * @param meta - The call's `_meta`, as it arrived.
- * @returns The string under `SESSION_META_KEY`, trimmed; null for anything else, and for one that is
+ * @returns The `id` under `SESSION_META_KEY`, trimmed; null for anything else, and for one that is
  * empty once trimmed. A reader that stores it applies its own length and character rules.
  */
 export function sessionOf(meta: unknown): string | null {
   const named = isRecord(meta) ? meta[SESSION_META_KEY] : undefined;
-  const session = typeof named === 'string' ? named.trim() : '';
+  const id = isRecord(named) ? named.id : undefined;
+  const session = typeof id === 'string' ? id.trim() : '';
   return session === '' ? null : session;
 }
 
