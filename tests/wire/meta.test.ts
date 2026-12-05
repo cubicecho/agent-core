@@ -33,8 +33,8 @@ describe('depthOf', () => {
 
 describe('sessionOf', () => {
   it('reads the session a call named, trimmed', () => {
-    expect(sessionOf({ [SESSION_META_KEY]: 'chat-42' })).toBe('chat-42');
-    expect(sessionOf({ [SESSION_META_KEY]: '  chat-42 ' })).toBe('chat-42');
+    expect(sessionOf({ [SESSION_META_KEY]: { id: 'chat-42' } })).toBe('chat-42');
+    expect(sessionOf({ [SESSION_META_KEY]: { id: '  chat-42 ' } })).toBe('chat-42');
   });
 
   it('reads anything else as no session', () => {
@@ -44,7 +44,8 @@ describe('sessionOf', () => {
       'chat-42',
       [],
       {},
-      ...['', '   ', 42, null, {}].map((s) => ({ [SESSION_META_KEY]: s })),
+      ...['chat-42', '', 42, null, {}].map((s) => ({ [SESSION_META_KEY]: s })),
+      ...['', '   ', 42, null].map((id) => ({ [SESSION_META_KEY]: { id } })),
     ];
     for (const meta of metas) {
       expect(sessionOf(meta)).toBeNull();

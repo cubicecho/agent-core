@@ -260,7 +260,7 @@ From a JSON file, or a stored row, to the settings an exchange uses.
 - **Session:** one conversation over time, which may hold many runs; it starts, ends and can be
   deleted. Owner: the `sessionStart`, `sessionEnd` and `sessionDelete` hook events; the loop's
   `AgentLoopOptions.session` is its key, sent as `SESSION_HEADER` for router affinity and used to
-  pin a slot, and an MCP call names it under `SESSION_META_KEY` (`sessionOf` reads it) so a router
+  pin a slot, and an MCP call names it as `{ id }` under `SESSION_META_KEY` (`sessionOf` reads it) so a router
   files the run it starts in the same session.
 - **Run:** one whole job, from what triggered it to its finish: every exchange in it, plus the
   app's own events, under one run id on the event bus. In a chat app a run holds one exchange; in
