@@ -179,6 +179,8 @@ files pass. No benchmark was recorded. The hot path is `streamTurn`, and `runSte
 | R52 | Refactor [simplify] | Dead fallbacks: spec.ts:845 ternary, snapshot.ts:101 `?? 0`, tool-calls.ts `readValue`'s unclosed branch (with its doc, D14), schema-compat `strip`'s array branch, retry.ts:200 `?? new Error`, client.ts:838 reading back what `noteSlots` just set. | Fewer branches that mislead a reader | T26 | done (`92b7a50`, `2251bac`, `696e6a1`, `76ecec1`, `ac4e12e`) |
 | D14 | Doc | Stale comments: RunEvent's "every field but `id` and `link`" (five more are optional); spec.ts:29 "nothing outside src/spec imports this" (system-prompt does); spec.test.ts:50 "four hard errors" (nine); tool-loading.test :47 says suffix and tests prefix; tool-calls.ts:247 unclosed value. | Comments that match the code | — | done (`e79dd08`, `57a64b2`, `2251bac`) |
 | R53 | Refactor [simplify] · low value | agent-loop.ts:1474/1882: `firing` takes `hooks | undefined` and returns all-off, so the optional chains and the per-turn re-read go. | A little less noise in the loop | — | declined (low value) |
+| M19 | Model change | One model reply plus running the tools it asked for is a **step**, not a turn: the word Vercel AI SDK uses for the same unit (`stepCountIs`), and the friendlier one in a UI ("Run 12 · 2 exchanges · 7 steps"). Reverses A10. | One user-facing word per level: session, run, exchange, step | — | declined (2026-12-04: "turn" is the AI domain's own word; A10 stands) |
+| A18 | API change (breaking) | Rename everything that calls a turn a "turn" to "step" (M19), keeping the current names as `@deprecated` aliases for one major. | M19 | — | declined (with M19) |
 
 Status is `open`, `proposed` (an `M` item awaiting Gate 1), `approved`, `deferred`, `declined` or `done`.
 Gate 2 (2026-11-18) approved the recommended set; PR 1 carries the non-breaking items, PR 2 the 5.0.0 renames.
@@ -1418,6 +1420,26 @@ only a `ref`, with a warning. ai-router runs it over the agents and runs it keep
 
 `PROGRESS_FIELD` and the field remote mode writes are renamed `agent_core`. ai-router reads only
 the new name, so apps and ai-router move in one release. Implements: M16.
+
+---
+
+### A18 — "Turn" becomes "step" (breaking, declined)
+
+**Declined 2026-12-04:** the user kept "turn", the AI domain's own word for this unit. A10 stands. The notes below are kept for the record.
+
+**Why:** M19. The user asked for "step" as the friendlier word for one model reply and its tools
+(2026-12-04). This reverses A10, which in 5.0.0 took "step" out of the vocabulary because it then
+meant both a turn and an exchange (A11). Events stored before 5.0.0 say `step` for an exchange's
+start; the package no longer reads them, but a store that kept them would read them as steps.
+
+**File:** `src/run/events.ts` (`RunEventKind.Turn`, `RunMetrics.turns`), `src/run/agent-loop.ts`
+(`AgentLoopRequest.turn`, `beforeTurn`, `onTurn`, `onMessage`'s `turn`, `TurnWindow`),
+`src/wire/tool-calls.ts` (`ArtifactFrom.turn`), `RunArtifact.turn`, private `runTurns`. `runTurn` and
+the `Turn` type in `src/wire/stream.ts` are one *request*'s reply, not the level: decide whether
+they move too. Consumers: ai-router's run timeline, task_server's run stream, agent-router's
+records. Shape: `step` for the number, `beforeStep`, `onStep`, `RunEventKind.Step`,
+`RunMetrics.steps`; the `turn` names stay as `@deprecated` aliases for one major. Needs: M19
+approved at Gate 1, then the glossary switches to "Step" with the code's name after `Owner:`.
 
 ---
 
