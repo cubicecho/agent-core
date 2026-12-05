@@ -1,3 +1,10 @@
+# [9.1.0](https://github.com/cubicecho/agent-core/compare/v9.0.0...v9.1.0) (2026-12-05)
+
+
+### Features
+
+* **wire:** name a run's session in MCP _meta ([9b35eee](https://github.com/cubicecho/agent-core/commit/9b35eee452e8d72f2e5392200e20bde5c5c015d8)), closes [cubicecho/mcp#3](https://github.com/cubicecho/mcp/issues/3)
+
 # [9.0.0](https://github.com/cubicecho/agent-core/compare/v8.0.0...v9.0.0) (2026-12-04)
 
 
